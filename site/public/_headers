@@ -1,0 +1,24 @@
+# Workers Static Assets headers. Entry files are referenced with ?v=<ASSET_VERSION>;
+# module imports (state.js, i18n.js) are not, so keep revalidation short.
+# Every file carries the security headers the pages do (security audit P2-2; src/index.tsx, lib/https.ts): HSTS,
+# nosniff, the frame rule and the referrer rule, and a policy that lets no file run anything if opened on its own (an SVG).
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), display-capture=(), payment=()
+/*.css
+  Cache-Control: public, max-age=300, must-revalidate
+/*.js
+  Cache-Control: public, max-age=300, must-revalidate
+/favicon.svg
+  Cache-Control: public, max-age=604800
+/brand/*
+  Cache-Control: public, max-age=604800
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: public, max-age=86400

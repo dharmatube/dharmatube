@@ -1,0 +1,305 @@
+// DharmaTube Worker (Hono SSR + D1 + R2 + KV + Static Assets).
+// `npx wrangler dev` simulates D1/R2/KV under .wrangler/state and touches nothing on Cloudflare.
+// REPLACE_ME values come from scripts/provision.sh, which the user runs; it prints exactly what to paste here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dharmatube",
+  // workers.dev stays on: scripts call /admin/* and /api/* there, and every page there answers 301 to SITE_ORIGIN
+  // (lib/https.ts, lib/origin.ts).
+  "workers_dev": true,
+  // The site's domain (zone dharmatube.tv in this account). Custom domains: Cloudflare creates the DNS records and the
+  // certificates on deploy. www. reaches the same Worker, which sends it to the apex with a 301 (same path and query).
+  "routes": [
+    { "pattern": "dharmatube.tv", "custom_domain": true },
+    { "pattern": "www.dharmatube.tv", "custom_domain": true }
+  ],
+  // With routes, wrangler dev hands the Worker requests addressed to the first route (http://dharmatube.tv/...), which the
+  // https rule would send round in a loop. This keeps them local (lib/origin.ts isLocalHost) and on the usual dev port,
+  // so the YouTube player's origin matches the page on http://127.0.0.1:8799. On another port, run
+  // `npx wrangler dev --port <n> --host 127.0.0.1:<n>` (the --host flag overrides this).
+  "dev": { "host": "127.0.0.1:8799", "upstream_protocol": "http" },
+  // Entry = src/ai/worker.ts: the Hono app from src/index.tsx (fetch) + the embedding cron (scheduled).
+  "main": "src/ai/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // public/ is served before the Worker runs when a file matches (/app.css, /app.js …).
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dharmatube",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    },
+    {
+      // Accounts (src/account/): users, sessions, synced lists, learning progress. A database of its own, so sign-ins
+      // and syncing never queue behind the content database (and nothing of the library is in it). Local dev needs no
+      // real id. BEFORE DEPLOYING (docs/RUNBOOK.md#accounts): `npx wrangler d1 create dharmatube-users`, put its id
+      // here, then `npx wrangler d1 migrations apply USERS --remote` (migrations-users/). A deploy with this
+      // placeholder fails at upload: wrangler cannot find the database.
+      "binding": "USERS",
+      "database_name": "dharmatube-users",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID", // dharmatube-users, created 2026-11-29
+      "migrations_dir": "migrations-users"
+    }
+  ],
+  // Sign-in mail (src/account/mail.ts): Cloudflare Email Service, send binding. The domain has to be onboarded to Email
+  // Sending first (dashboard: Compute > Email Service > Email Sending > Onboard Domain: dharmatube.tv; it adds records on
+  // cf-bounce and, when none exists, _dmarc; Email Routing for hello@ keeps working). Workers Paid includes 3,000 mails a
+  // month, then $0.35 per 1,000. Without the binding the code is not sent: wrangler dev prints it, production answers
+  // 503. The sender is MAIL_FROM below and must be on the onboarded domain.
+  "send_email": [{ "name": "MAIL", "allowed_sender_addresses": ["noreply@dharmatube.tv"] }],
+  "r2_buckets": [
+    {
+      "binding": "SUBS",
+      "bucket_name": "dharmatube-subs" // subs/<id>/<lang>.json, tr/<id>/<lang>.json
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "RL",
+      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID" // rate-limit counters and caches
+    },
+    {
+      // Page data shared by every visitor (home shelves, large entities, lists, searches), served stale-while-revalidate
+      // (src/lib/kv-swr.ts). Data only, never HTML. Its own namespace: it can be emptied without touching rate limits.
+      // Locally the placeholder must differ from RL's, or wrangler dev would simulate one store for both.
+      "binding": "PAGE_DATA",
+      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+    }
+  ],
+
+  // The three blocks below stay commented until deploy, because each one reaches the real Cloudflare account:
+  // with them on, `wrangler dev` would proxy to it. Without them the AI layer uses its offline mock and FTS retrieval.
+  // scripts/provision.sh creates the Vectorize index and says when to uncomment.
+
+  // Workers AI = the default production AI provider (free daily allocation).
+  // "ai": { "binding": "AI" },
+
+  // Vectorize = semantic + hybrid retrieval for the agent, the /search page (src/ai/vector.ts, search.ts) and /api/related2/:id.
+  // Index dharmatube-videos-q256: @cf/qwen/qwen3-embedding-0.6b, first 256 of its 1024 dims re-normalized (Matryoshka,
+  // src/ai/embed-model.ts), cosine. Metadata per vector (embed-text.ts embedMeta), each with a metadata index that
+  // provision.sh creates before the first upsert: school, content, channel_id, published_at (number, YYYYMMDD), lang,
+  // tradition, orig_lang. There is no tier: the A-Z tiers are gone (pipeline/taxonomy.py).
+  // "vectorize": [{ "binding": "VEC", "index_name": "dharmatube-videos-q256" }],
+
+  // Per-visitor limits on what misses the edge cache (src/lib/rate.ts): the Workers Rate Limiting binding, free, no D1
+  // write. Its limit is in units (rate.ts RATE_UNITS: keep the two equal); RATE_SEARCH_PER_MIN, RATE_HEAVY_PER_MIN and
+  // RATE_PAGES_PER_MIN (defaults 60 / 60 / 180 a minute per visitor) set each class. The namespace is this site's own.
+  "ratelimits": [{ "name": "RATE", "namespace_id": "20261123", "simple": { "limit": 6000, "period": 60 } }],
+
+  // Cron (src/ai/worker.ts), every 5 min: stores the home page's data in KV PAGE_DATA (index.tsx refreshHome), and the
+  // embedding job (src/ai/embed.ts) embeds up to AI_EMBED_CRON_N videos under the daily cap AI_EMBED_DAILY_MAX (no-op without VEC).
+  "triggers": { "crons": ["*/5 * * * *"] },
+
+  "vars": {
+    // The site's one address: canonical, hreflang, og:url, og:image, JSON-LD, robots.txt and the sitemap are written with it
+    // (lib/origin.ts), and GET/HEAD of a page on any other host (workers.dev, www.) answers 301 here. Local development
+    // keeps its own origin. "" = no redirect, every page names the host it was asked on.
+    "SITE_ORIGIN": "https://dharmatube.tv",
+
+    // Turnstile: the widget's hostnames (dashboard: Turnstile > the widget > Hostnames) must list dharmatube.tv and
+    // www.dharmatube.tv next to the workers.dev address; the server accepts a token for any of them (lib/origin.ts).
+    // Leave TURNSTILE_SITE_KEY empty and do not set the TURNSTILE_SECRET secret
+    // to skip verification (local dev). In production: `wrangler secret put TURNSTILE_SECRET`.
+    // AI endpoints verify Turnstile only when they are about to call the model (cache hits stay free).
+    "TURNSTILE_SITE_KEY": "",
+
+    // Page data in KV (PAGE_DATA binding, src/lib/kv-swr.ts): "on" = heavy page data served from KV and refreshed behind the
+    // response; "off" = every page reads D1 directly, as before (kill switch). "all" also keeps small entities (test aid).
+    "PAGE_DATA_KV": "on",
+    // "1": page requests read D1 through a session, so the nearest read replica answers (ai/worker.ts forRequest).
+    // Only after read replication is enabled on the database (dashboard: D1 > dharmatube > Settings > Enable Read
+    // Replication); check with POST /admin/db-where. "0" = every query on the primary, as before.
+    "DB_READ_REPLICAS": "1",
+    // Site-wide budget for requests that reach D1 (src/lib/guard.ts), in units a minute per Cloudflare location: a new
+    // search 4, a filtered list or entity page 2, any other page 1. Over it, a page is answered from the edge's kept copy
+    // or with the short "busy" page (503 + Retry-After) before D1 starts refusing everything. "0" = no budget (the
+    // backoff after D1 says "overloaded" stays). Raise it with read replication on.
+    "SITE_D1_UNITS_PER_MIN": "240",
+
+    // Contact address on /privacy and /terms (privacy questions, takedown requests from rights holders). The YouTube API
+    // Services policies want users to be able to reach the operator: set it before launch. Empty = no address is promised
+    // (the takedown section says the address has not been published yet).
+    "CONTACT_EMAIL": "hello@dharmatube.tv",
+    // Who runs the site, as it should appear on /privacy and /terms ("Name, City, Country"; a person or a legal entity).
+    // The operator supplies it; empty = no line about the operator is shown (nothing is made up in its place).
+    "OPERATOR_IDENTITY": "THiNK UNIVERSE, New York, USA",
+
+    // AI provider (src/ai/provider.ts). auto: localhost -> mock; AI_API_KEY secret set -> OpenAI-compatible
+    // (optional upgrade, e.g. DeepSeek); else the "ai" binding -> Workers AI; else 503 ai_unconfigured.
+    // Force one with workers-ai | openai | mock (an explicit value also applies on localhost).
+    "AI_PROVIDER": "auto",
+    // qwen3-30b-a3b-fp8 and llama-3.1-8b-instruct-fp8 were retired by Workers AI on 2026-11-20 (error 5028), so both moved to
+    // the shared engine's model. Checked 11-23 on 3 questions and title translation: ~2.5-8.6k in / 0.4-0.9k out per answer.
+    "AI_CF_MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1017", // $0.30 in / $1.20 out per M tokens
+    "AI_CF_FALLBACK_MODEL": "@cf/qwen/qwen3.8-27b", // tried if the primary fails or times out; "" disables
+    // A comma list of fallbacks tried in order; when set it replaces AI_CF_FALLBACK_MODEL. Candidates not yet tested on the
+    // answer harness (scripts/eval-answers.mjs): @cf/google/gemma-4-26b-a4b-it, @cf/openai/gpt-oss-120b. A retired model, or
+    // one that failed 3 requests in a row, is skipped for 10 minutes; its state is in KV (RL) at ai:model:<model id>
+    // (provider.ts "model health"), for a health check to read.
+    "AI_CF_FALLBACK_MODELS": "",
+    // DeepSeek V4.1 thinks by default (reasoning_effort "high"); the thinking is billed as output and counted against the
+    // answer's token cap, which cut 2 of 9 answers off mid-sentence (audit 11-26). "none" sends reasoning_effort "none" to
+    // models that take it (DeepSeek); "" lets them think. The curator only picks lookups and writes a short list.
+    "AI_REASONING": "none",
+    "AI_BASE_URL": "https://api.deepseek.com", // OpenAI-compatible upgrade; key: `wrangler secret put AI_API_KEY`
+    "AI_MODEL": "deepseek-chat",
+
+    // Outside sources for the curator (src/ai/sources/, docs/SOURCES.md). The live web goes through DeepSeek's own API
+    // (secret DEEPSEEK_API_KEY: `wrangler secret put DEEPSEEK_API_KEY`; NOT AI_API_KEY, which would move every AI task to
+    // the openai-compat provider). Without the key the web is off; "0" turns it off with the key set (kill switch).
+    // Only factual questions reach it (sources/gate.ts). WEB_DAILY_CALLS = billed searches + page reads per ET day:
+    // 200 ≈ 70–100 web answers ≈ $0.15 of tool fees ($0.75 per 1,000) + their tokens (~6–10k each, inside
+    // AI_DAILY_TOKEN_BUDGET); "0" = off.
+    "WEB_ENABLED": "1",
+    "WEB_DAILY_CALLS": "200",
+    "WEB_MODEL": "deepseek-flash",
+
+    // Daily caps, reset at midnight America/New_York. Per IP (IPv6 per /64) and global, per endpoint.
+    // Only model calls count: cached translations/summaries and label summaries are free.
+    // Aligned 11-13 with FashionTube's launch caps (5 AI questions per person per day).
+    "AI_LIMIT_TRANSLATE_IP": "20",
+    "AI_LIMIT_TRANSLATE_GLOBAL": "200",
+    "AI_LIMIT_ASK_VIDEO_IP": "5", // 5 AI questions per person per day at launch, as on FashionTube (was 30)
+    "AI_LIMIT_ASK_VIDEO_GLOBAL": "1000",
+    "AI_LIMIT_ASK_IP": "5", // was 30
+    "AI_LIMIT_ASK_GLOBAL": "1000",
+    // Summaries are base content: the watch page asks for one whenever the video has no label summary. Kept generous.
+    "AI_LIMIT_SUMMARY_IP": "100",
+    "AI_LIMIT_SUMMARY_GLOBAL": "3000",
+    // The agent (POST /api/agent, the /ask chat): one request = up to 4 model calls (3 lookups + answer).
+    // POST /api/ask is the same agent and keeps its AI_LIMIT_ASK_* caps. Cached single questions are free.
+    "AI_LIMIT_AGENT_IP": "5", // 5 per person per day at launch, as on FashionTube (was 40)
+    "AI_LIMIT_AGENT_GLOBAL": "2000",
+    // Study a subject (src/learn/router.tsx): new courses a day, site-wide (each reads D1 and makes at most one small model call,
+    // ~$0.001, on the asker's ask allowance); "0" = no new courses (made ones still open). Repeats come from KV, free.
+    "LEARN_DAILY_COURSES": "300",
+    // The AI's entrances beyond the header's box (src/ai/entry.ts, after FashionTube's of 11-30): the watch page's ready
+    // questions about the talk (AI_COMPANION, which replaces "Ask about this video") and the round Ask button on every
+    // page but /ask (AI_FLOAT). "1" on, "0" off, "preview" = only in a browser that opened any page once with
+    // ?ai_preview=1 (?ai_preview=0 ends it). A tap that is not answered from the cache is an ordinary answer under the
+    // existing caps (the visitor's 5 a day, AI_DAILY_TOKEN_BUDGET, Turnstile): no bill beyond those. A crisis is answered
+    // first on every path, as before.
+    "AI_COMPANION": "preview",
+    "AI_FLOAT": "preview",
+    // Retrieval: auto = Vectorize hybrid when VEC + AI are bound (not on the localhost mock); off = FTS only.
+    "AI_VECTOR": "auto",
+    // Embedding job (src/ai/embed.ts, @cf/qwen/qwen3-embedding-0.6b at 256 dims). Separate from AI_DAILY_TOKEN_BUDGET (chat).
+    // Admin: POST /admin/embed?n=2000.
+    // Backfill math, ~1.85M videos: cron every 5 min = 288 runs/day x 2,000 (MAX_EMBED_PER_RUN) = 576k/day -> ~3.2 days.
+    // A run = 63 model calls of <= 32 texts (the model's limit per call), 4 in flight at a time (16 groups of <= 128)
+    // + 16 Vectorize upserts of <= 128 (max 1,000 per call) + 16 small D1 updates + a few KV reads: ~100 binding calls.
+    // FashionTube ran 2,000-video runs of this shape in production (11-13 backfill, 862k videos). The time is spent waiting
+    // on the model, not on CPU (30 s CPU limit for a <1 h cron), and a run ends well inside the 240 s embed lock.
+    // Workers AI text embeddings allow 3,000 requests/min; 4 calls in flight stay far below.
+    // DAILY_MAX 600k is a fence just above 576k (a stray admin call cannot double the day).
+    // Cost: ~214 tokens per video measured on real rows (estTokens), ~250 with labels; FashionTube saw qwen3 bill ~8% over
+    // estTokens -> 1.85M x ~270 = ~500M tokens x $0.0118/M = ~$6 for the whole backfill (~$1.80/day while it runs). Billed
+    // tokens are logged (KV embed:<day>:tok). Afterwards only new videos are embedded.
+    // Vectorize bills (stored vectors + queries) x 256 dims at $0.01/M queried dims per month (first 50M free) plus $0.05 per
+    // 100M stored dims (first 10M free): ~1.85M vectors ~ $4.5/month (bge-m3 at 1024 dims was ~4x that), which
+    // AI_EMBED_LAYERS cuts.
+    "AI_EMBED_DAILY_MAX": "600000",
+    "AI_EMBED_CRON_N": "2000",
+    // Which channel layers get vectors: comma list of core,major,listed,watch; "" = all. By channel video counts
+    // (export of 11-09) core ~58%, major ~10%, listed ~31%, watch ~0.5%: "core,major" ~ 1.25M vectors ~ $3/month.
+    // Videos outside the scope are still found by keyword (FTS) search; only meaning search and related2 miss them.
+    "AI_EMBED_LAYERS": "",
+    // /search: query embeddings per ET day for the vector half of the search page (src/ai/search.ts). Only edge-cache
+    // misses count (query vectors are cached 30 days per data center); past the cap, search stays keyword-only.
+    // ~25 tokens each: 5000/day ~ $0.0015/day. "0" = keyword-only search.
+    "SEARCH_VECTOR_DAILY_MAX": "5000",
+    // /search, the late "More matches" and the agent drop vector hits under this EXACT cosine similarity (src/ai/vec-score.ts
+    // scores every read exactly; Vectorize's own scores are approximate, 0.02-0.07 lower on 256 dims), so a query about
+    // nothing in the library shows keyword results only. 0.52 from the 11-15 test (2,500 videos, 24 queries in 12 languages:
+    // unrelated queries peaked at 0.48, relevant hits 0.57+). Calibrate on the live index with POST /admin/search-debug?q=…,
+    // which lists every match with both scores. SEARCH_VECTOR_APPROX_MIN_SCORE (unset: 0.02 lower) is the floor on the
+    // approximate scores, used when the exact stage misses its budget (AI_VECTOR_EXACT_MS, default 1000).
+    "SEARCH_VECTOR_MIN_SCORE": "0.52",
+    // Hard fence on spend: the curator, questions, translations and titles stop for the day after this many tokens
+    // (input + output). Same number as FashionTube's launch cap (was 8,000,000). Generated summaries are not in it (next var).
+    // Cost at most (prices of 11-26, ~90% input): DeepSeek V4.1 Flash $0.30 in / $1.20 out per M -> 0.9M x $0.30 + 0.1M x
+    // $1.20 = ~$0.39/day (~$12/month); ~$0.73/day if every call fell back to qwen3.8-27b ($0.45 / $3.20). The audit of 11-26
+    // measured ~5.9k tokens per curator answer (5.3k in, 0.6k out, 1.76 calls; ~$0.0023): 1M tokens is ~170 answers a day,
+    // so this fence binds long before AI_LIMIT_AGENT_GLOBAL; one translated 1-hour talk is ~60k tokens.
+    // Subtitle translations (POST /api/translate) spend from this budget too, unless AI_TRANSLATE_DAILY_TOKEN_BUDGET
+    // (next) is set: then they spend only from that one and this one covers the curator, questions and titles.
+    "AI_DAILY_TOKEN_BUDGET": "1000000",
+    // Subtitle translation's own daily token fence (src/ai/guard.ts budgetFor; counter ai:<ET day>:translate:tokens, in
+    // the daily digest). "" (as now) = no budget of its own: translations share AI_DAILY_TOKEN_BUDGET above with Q&A,
+    // exactly the behaviour before this var existed (1M tokens ~ 16 one-hour talks a day if nothing else ran). Set a
+    // number to separate them: translations then count only here, outside AI_DAILY_TOKEN_BUDGET; "0" = no new
+    // translations (stored ones are still served). Either way AI_LIMIT_TRANSLATE_IP / _GLOBAL (calls a day) still apply.
+    // Cost of a number N, ~90% input on DeepSeek V4.1 Flash: N x (0.9 x $0.30 + 0.1 x $1.20) per M = ~$0.39 per 1M tokens.
+    // The operator chooses N; it is not set here.
+    "AI_TRANSLATE_DAILY_TOKEN_BUDGET": "",
+    // Generated summaries' own daily token fence (src/ai/guard.ts), so page-view summaries never starve the curator and
+    // the curator never starves them. A summary is one call of ~0.8-2.5k input tokens (title, 1,200 chars of description,
+    // 1,600 of transcript) + up to 220 out, ~1.3k in all: 5M tokens ~ 3,800 summaries, above AI_LIMIT_SUMMARY_GLOBAL
+    // (3,000 calls, ~3.9M tokens), which binds first. Cost at most, ~90% input: 4.5M x $0.30 + 0.5M x $1.20 = ~$1.95/day
+    // (~$59/month) on DeepSeek V4.1 Flash; ~$3.63/day if every call fell back to qwen3.8-27b ($0.45 / $3.20). (The old
+    // ~$0.40/day was priced for qwen3-30b, retired 11-20.) Each summary is written once and kept (video_i18n), so this
+    // spend falls as the library fills.
+    "AI_SUMMARY_DAILY_TOKEN_BUDGET": "5000000",
+
+    // ---- Monitoring and alerts (src/lib/health.ts, notify.ts, digest.ts; docs/RUNBOOK.md) ----
+    // The cron checks the site at minute 0 of every hour (AI models, embeddings, Vectorize, D1, home data, one real page)
+    // and pushes a problem to Bark and Telegram: once, again at most every 6 hours while it lasts, once when it clears.
+    // Secrets, each channel off until its secrets exist (none set = alerts are only logged):
+    //   npx wrangler secret put BARK_KEY             (Bark app device key; BARK_SERVER var only for a self-hosted server)
+    //   npx wrangler secret put TELEGRAM_BOT_TOKEN   (from @BotFather)
+    //   npx wrangler secret put TELEGRAM_CHAT_ID     (the ops chat)
+    //   npx wrangler secret put CF_ANALYTICS_TOKEN   (optional: a token with Account Analytics: Read, for the digest's request count)
+    // Daily: the library age check, and a one-line digest of the day before to Telegram ("0" = no digest), at this hour ET.
+    "OPS_DIGEST": "1",
+    "OPS_DIGEST_HOUR_ET": "8",
+    // Alert when the newest video is older than this many days. The library is the 11-17 snapshot; while the daily ingest
+    // is off, 45 days stays quiet until about 01-01. With INGEST_ENABLED "1" the check uses at most 3 days by itself.
+    "HEALTH_LIBRARY_MAX_DAYS": "45",
+    // ---- Daily ingest (src/ingest/ingest.ts; docs/RUNBOOK.md#ingest) ----
+    // New uploads of the library's own channels, with the export's rules (exclusions, restricted, made for kids,
+    // embeddable, Shorts, language, essence, entities, series; vectors by the embedding job), every 5 minutes in the cron.
+    // "1" = on. Anything else = off: the cron returns before any query or fetch. Also needs the secret
+    //   npx wrangler secret put DHARMATUBE_YOUTUBE_API_KEY   (the same Google Cloud project as the pipeline machine's pull_videos.py)
+    "INGEST_ENABLED": "0",
+    // YouTube Data API units per Pacific day (the quota's day), paced over the day. The project has 10,000 a day for
+    // everything on that key: the pipeline machine's pull_videos.py --daily-cap plus this must stay under it (RUNBOOK#ingest). Reading
+    // every channel at its interval needs ~3,900 a day on the 11-17 library, + ~20 for videos.list and rechecks; with
+    // fewer units every channel waits longer in proportion (nothing breaks). If the pipeline machine's pulls take the whole quota,
+    // YouTube answers quotaExceeded and the ingest waits for the next Pacific day (not an alert; the digest shows it).
+    "INGEST_UNITS_DAY": "4000",
+    // Labelling (the v2 prompt on the curator's model, AI_CF_MODEL with its fallbacks), per ET day, each request fenced
+    // with its worst case before it is sent: dollars, tokens (in + out) and videos. Measured shape: 10 videos a request,
+    // ~3-5k tokens in, ~2k out -> ~$0.004 per 10 videos on DeepSeek V4.1 Flash. The 11-17 library gained ~500 kept videos
+    // a day (14-day average), ~$0.20 and ~300k tokens a day. Separate from AI_DAILY_TOKEN_BUDGET (visitors' questions).
+    "INGEST_LABEL_DAILY_USD": "0.5",
+    "INGEST_LABEL_DAILY_TOKENS": "1500000",
+    "INGEST_LABEL_DAY": "1000",
+    // D1 rows written per ET day (as D1 counts them, index entries included; ~60-90 per added video, plus staging,
+    // channel and usage rows: ~60k on an ordinary day, more while it catches up). 100k a day = ~3M a month.
+    "INGEST_ROWS_DAY": "100000",
+
+    // ---- Accounts (src/account/; docs/RUNBOOK.md#accounts) ----
+    // Sign-in by an emailed 6-digit code or one-tap link, no password; the mail goes out through the MAIL binding above.
+    // Secret AUTH_SECRET (`wrangler secret put AUTH_SECRET`, 32+ random bytes) keys the HMAC of the codes (USERS
+    // auth_codes). Accounts are shown to visitors only when this is "1" and USERS is bound: turn it on once the database
+    // exists, mail is sent and a real sign-in worked. Edge-cached pages carry this switch in their key (src/index.tsx), so
+    // a page kept from before the switch is never served after it.
+    "ACCOUNTS_OPEN": "1",
+    "MAIL_FROM": "noreply@dharmatube.tv",
+    // Sign-in mails a day for the whole site (UTC day), after the per-address and per-IP limits (src/account/auth.ts): a
+    // script with solved Turnstile tokens cannot burn the sender's reputation. Reaching it alerts the operator.
+    "AUTH_MAIL_DAILY_MAX": "2000",
+    // A signed-in person's daily AI limits are the per-visitor ones (AI_LIMIT_*_IP above) times this: "2" = 10 AI
+    // questions a day instead of 5. Counted on the account and on the network, both against the higher limit, so signing
+    // out or a second account on the same network adds nothing (src/ai/guard.ts). "1" = the same as signed out.
+    "AI_SIGNED_IN_FACTOR": "2",
+
+    // The Cloudflare account id, for the digest's request count with CF_ANALYTICS_TOKEN ("" = the digest shows no count).
+    "CF_ACCOUNT_ID": ""
+  }
+}

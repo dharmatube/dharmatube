@@ -1,0 +1,24 @@
+{
+  "name": "DharmaTube",
+  "short_name": "DharmaTube",
+  "description": "Buddhist teachings from every tradition and language on YouTube.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#D9730B",
+  "theme_color": "#D9730B",
+  "icons": [
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

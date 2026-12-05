@@ -1,0 +1,23 @@
+data/
+.DS_Store
+node_modules/
+.env
+*.key
+__pycache__/
+.venv/
+.wrangler/
+site/screenshots/
+.dev.vars
+
+
+# secrets and local databases anywhere in the tree (launch audit 12-04)
+.env.*
+.dev.vars.*
+*.pem
+*.db
+*.sqlite
+*.sqlite-*
+# agent worktrees (39 GB; only .git/info/exclude kept them out before)
+.claude/
+!.env.example
+!.dev.vars.example

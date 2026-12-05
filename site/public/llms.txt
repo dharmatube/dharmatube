@@ -1,0 +1,33 @@
+# DharmaTube
+
+> An index of Buddhist teaching videos on YouTube from every tradition and language: about 1.6 million videos from about 3,600 channels chosen by a written standard (monasteries, lineages, teachers and scholars), arranged by tradition, school, text, teacher, subject, spoken language and series. Videos play in YouTube's own player and stay on YouTube. Free to use, no login needed. Nothing is ranked by YouTube views or likes. The interface is in Simplified and Traditional Chinese, English, Japanese, Korean, Vietnamese, Thai and Spanish.
+
+Cite a video with its DharmaTube link (https://dharmatube.tv/v/<YouTube video id>) or its YouTube link. DharmaTube holds chosen channels, not all of YouTube: when it has nothing on a subject, that does not mean nothing exists. Channels built on fortune-telling, paid rituals, attacks on other traditions or hatred, and some teachers and groups, are left out on purpose. Translated titles, summaries, subtitles and some transcripts are written by AI and marked as such; they are not the teachers' own words.
+
+## Main pages
+
+- [Home](https://dharmatube.tv/): essentials, live streams, the traditions, recent talks and series
+- [Browse](https://dharmatube.tv/browse): traditions, schools and content types
+- [Texts](https://dharmatube.tv/texts): sutras and treatises, each with talks from every tradition that teaches it
+- [Teachers](https://dharmatube.tv/teachers): teachers and their talks
+- [Subjects](https://dharmatube.tv/topics): subjects and practices
+- [Languages](https://dharmatube.tv/languages): talks by the language they are spoken in
+- [Live](https://dharmatube.tv/live): streams now and coming up
+- [Study a subject](https://dharmatube.tv/learn): an ordered study plan of library videos for a text, teacher or subject
+- [About](https://dharmatube.tv/about): how channels are chosen, how translation works, what is AI-written
+- [Privacy](https://dharmatube.tv/privacy) and [Terms](https://dharmatube.tv/terms)
+
+## Link patterns
+
+- A video: https://dharmatube.tv/v/<id>
+- A text, teacher, subject or practice: https://dharmatube.tv/text/<slug>, /teacher/<slug>, /topic/<slug>, /practice/<slug>
+- A tradition: https://dharmatube.tv/tradition/<theravada|mahayana|vajrayana|pan|secular>
+- A channel: https://dharmatube.tv/c/@<handle>
+- A series: https://dharmatube.tv/series/<id>
+- A spoken language: https://dharmatube.tv/language/<code>, e.g. /language/th
+- Any page in another interface language: add ?lang=<zh|zh-Hant|en|ja|ko|vi|th|es>
+
+## Please
+
+- Search results (/search) and AI answers (/ask) are not for crawling; robots.txt says which addresses are open.
+- Do not load-test or bulk-copy the site: its database has little headroom. Contact: hello@dharmatube.tv

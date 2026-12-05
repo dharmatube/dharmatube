@@ -1,0 +1,43 @@
+name: Report a problem
+description: A wrong label or translation, a video or channel that should not be listed, or a bug
+title: "Problem: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Labels, summaries and translations are written by a language model from a video's title, description and transcript. It does not watch the video, so some labels are wrong and some videos are listed that should not be. Reports like yours are how those get found.
+
+        If you run a channel and want it removed, write to hello@dharmatube.tv; nothing else is needed. For a security problem, or evidence about a teacher's conduct, do not open an issue: write to hello@dharmatube.tv.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - A video has a wrong label (content type, teacher, text, topic, language …)
+        - A translation or subtitle gets a term or a name wrong
+        - A video should not be listed (not dharma, or mainly selling something)
+        - A channel should not be on the list, or is filed under the wrong school
+        - The site or the AI curator does something wrong
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: The DharmaTube or YouTube address of the video, channel or page.
+      placeholder: https://dharmatube.tv/v/...
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong, and what would be right?
+      description: 'For a label or translation: what it says and what it should say, with the source if you have one. For a channel: the gate of the standard it fails (G1 to G6) or the rule it breaks, and what shows it, for example "22 of the last 30 uploads are fortune telling".'
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: For a bug, how to see it
+      description: What you did, what happened and what you expected. Name the browser and device.

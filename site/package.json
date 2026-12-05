@@ -1,0 +1,23 @@
+{
+  "name": "dharmatube-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "seed:local": "bash scripts/seed-local.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "node src/ai/text.test.mjs && node src/ai/agent.test.mjs && node src/ai/glossary.test.mjs && node src/ai/vector.test.mjs && node --test src/ai/ask-recall.test.mjs src/ai/vec-score.test.mjs src/ai/stream.test.mjs src/ai/purge.test.mjs src/ai/entry.test.mjs src/ai/sources/*.test.mjs src/search/*.test.mjs src/lib/*.test.mjs src/ingest/*.test.mjs src/account/*.test.mjs src/learn/*.test.mjs",
+    "load-test": "node scripts/load-test.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
+    "safety-probe": "node scripts/safety-probe.mjs"
+  },
+  "dependencies": {
+    "hono": "^4.13.22"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261103.1",
+    "playwright": "^1.64.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.157.0"
+  }
+}

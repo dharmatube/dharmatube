@@ -1,0 +1,41 @@
+DharmaTube channel list, channel standard and glossary
+Copyright (c) 2026 THiNK UNIVERSE
+
+Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+SPDX-License-Identifier: CC-BY-4.0
+Full text: https://creativecommons.org/licenses/by/4.0/legalcode
+Summary:   https://creativecommons.org/licenses/by/4.0/
+
+What this licence covers
+
+  channels/channels-v1.jsonl   the channel list
+  docs/STANDARD.md             the standard that decides which channels are on the list
+  glossary/terms.jsonl         terms, with their names in each language, glosses and notes
+  glossary/texts.jsonl         texts (sutras, treatises, root texts) and their names in each language
+  glossary/teachers.jsonl      teachers and their names in each language
+
+  In these files the licence applies to DharmaTube's own work: which channels were selected, the tradition,
+  school, content type and layer each one is filed under, its score and band, the written reason it is there,
+  and the glossary's selection, renderings, glosses and notes.
+
+What you may do
+
+  Share and adapt this material for any purpose, commercial use included, as long as you give credit, link to
+  the licence and say whether you changed anything.
+
+How to give credit
+
+  DharmaTube channel list (https://dharmatube.tv), THiNK UNIVERSE, CC BY 4.0
+  DharmaTube glossary (https://dharmatube.tv), THiNK UNIVERSE, CC BY 4.0
+
+What this licence does not cover
+
+  - YouTube's data. Channel ids, handles and names identify the channels and are not DharmaTube's to license.
+    The list carries no YouTube statistics (subscribers, video counts, upload dates).
+  - Video metadata, thumbnails and the videos themselves: titles, descriptions, thumbnails and videos belong to
+    their owners and to YouTube. This repository contains none of them, and nothing here licenses them.
+  - The teachings: talks, texts and translations belong to the teachers, translators and publishers who made them.
+  - The DharmaTube name and logo (site/public/brand/, site/public/favicon.svg): not licensed under this or any
+    other licence. A fork uses its own name and logo.
+  - The code and the rest of this repository: MIT License, see LICENSE. Fonts and tables by others keep their
+    own licences: site/public/fonts/THIRD-PARTY.txt.

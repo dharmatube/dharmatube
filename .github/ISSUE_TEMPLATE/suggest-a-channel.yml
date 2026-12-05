@@ -1,0 +1,55 @@
+name: Suggest a channel
+description: A YouTube channel of Buddhist teachings that should be in DharmaTube
+title: "Channel: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        DharmaTube lists channels, not single videos, and every channel is checked against a written standard: `docs/STANDARD.md` in this repository. In short, a channel gets in when it is the real channel of whoever runs it, at least half of its videos are dharma (talks, texts, meditation, chanting, scholarship, Buddhist art and history), it has at least 10 videos, it uploaded in the last 24 months or is worth keeping as an archive, it does not mainly sell fortune telling, rituals or goods, and, for individual creators, it has at least 1,000 subscribers. Monasteries, sanghas, institutions and scholars have no subscriber minimum.
+
+        Channels in local languages are the most welcome. Three things are needed to judge a channel: the link, who runs it, and why it belongs. The rest helps but is optional.
+  - type: input
+    id: link
+    attributes:
+      label: Channel link
+      description: The YouTube address of the channel, or its @handle.
+      placeholder: https://www.youtube.com/@example
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Who runs it, and what is on it?
+      description: A monastery, a teacher or their students, a Buddhist college, a scholar, a translator, a publisher … and what its videos are about.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it belong?
+      description: One or two lines on why it can be trusted. If it is an archive kept by students or a foundation, say who keeps it.
+    validations:
+      required: true
+  - type: dropdown
+    id: tradition
+    attributes:
+      label: Tradition
+      options:
+        - Theravada
+        - Mahayana (Chinese, Japanese, Korean, Vietnamese …)
+        - Vajrayana (Tibetan, Himalayan)
+        - Across traditions
+        - Secular or Western insight
+        - Not sure
+  - type: input
+    id: language
+    attributes:
+      label: Language of the videos
+      placeholder: "e.g. Burmese, Sinhala, Khmer"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: It is the real channel, not a reupload, clip compilation or fan account.
+        - label: It is not on the list yet (search `channels/channels-v1.jsonl`, or search for the channel on dharmatube.tv).

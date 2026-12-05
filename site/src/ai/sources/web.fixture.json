@@ -1,0 +1,156 @@
+{
+  "_note": "Hand-written in the shape of a DeepSeek chat/completions reply with server-side web search (FashionTube web.fixture.json, recorded 11-15). Offsets: end_index is the UTF-16 offset in content where each citation ends.",
+  "retreat": {
+    "choices": [
+      {
+        "message": {
+          "role": "assistant",
+          "content": "Plum Village holds its 2027 Winter Retreat from 15 November 2026 to 15 February 2027 in France. Registration opens on 1 September 2026. An Excluded Placeholder ceremony is also planned. Call +33 5 56 61 66 88 for details.",
+          "annotations": [
+            {
+              "type": "url_citation",
+              "url_citation": {
+                "url": "https://plumvillage.org/retreats/winter-retreat-2027?utm_source=x#top",
+                "title": "Winter Retreat 2027 | Plum Village",
+                "end_index": 94
+              }
+            },
+            {
+              "type": "url_citation",
+              "url_citation": {
+                "url": "https://www.lionsroar.com/plum-village-winter-retreat/",
+                "title": "Plum Village opens its winter retreat - Lion's Roar",
+                "end_index": 134
+              }
+            },
+            {
+              "type": "url_citation",
+              "url_citation": {
+                "url": "https://www.excluded-placeholder.org/ceremony",
+                "title": "Ceremony",
+                "end_index": 173
+              }
+            }
+          ],
+          "server_tool_calls": [
+            {
+              "calls": [
+                {
+                  "type": "deepseek_web_search",
+                  "action": {
+                    "queries": [
+                      "Plum Village winter retreat 2027 dates"
+                    ]
+                  },
+                  "sources": [
+                    {
+                      "url": "https://plumvillage.org/retreats/winter-retreat-2027",
+                      "title": "Winter Retreat 2027 | Plum Village",
+                      "site_name": "Plum Village",
+                      "published_at": "2026-09-01T10:00:00Z"
+                    },
+                    {
+                      "url": "https://www.lionsroar.com/plum-village-winter-retreat/",
+                      "title": "Plum Village opens its winter retreat - Lion's Roar",
+                      "site_name": "Lion's Roar",
+                      "published_at": "2026-10-20"
+                    },
+                    {
+                      "url": "https://www.excluded-placeholder.org/ceremony",
+                      "title": "Ceremony",
+                      "site_name": "Excluded Placeholder"
+                    },
+                    {
+                      "url": "https://example-blog.com/placeholder-teacher-teachings",
+                      "title": "Teachings of Placeholder Teacher",
+                      "site_name": "Example Blog"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 5200,
+      "completion_tokens": 140,
+      "server_tool_use": {
+        "tool_search": 2,
+        "tool_fetch": 0
+      }
+    }
+  },
+  "memory": {
+    "choices": [
+      {
+        "message": {
+          "role": "assistant",
+          "content": "The retreat is in winter.",
+          "annotations": [],
+          "server_tool_calls": []
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 900,
+      "completion_tokens": 20,
+      "server_tool_use": {
+        "tool_search": 0,
+        "tool_fetch": 0
+      }
+    }
+  },
+  "uncited": {
+    "choices": [
+      {
+        "message": {
+          "role": "assistant",
+          "content": "Ajahn Sumedho lives at Amaravati and still gives occasional talks.",
+          "annotations": [],
+          "server_tool_calls": [
+            {
+              "calls": [
+                {
+                  "type": "deepseek_web_search",
+                  "action": {
+                    "queries": [
+                      "Ajahn Sumedho 2026"
+                    ]
+                  },
+                  "sources": [
+                    {
+                      "url": "https://baike.baidu.com/item/x",
+                      "title": "x",
+                      "site_name": "百度百科"
+                    },
+                    {
+                      "url": "https://www.amaravati.org/teachers/ajahn-sumedho/",
+                      "title": "Ajahn Sumedho",
+                      "site_name": "Amaravati"
+                    },
+                    {
+                      "url": "https://news.example.net/ajahn-sumedho",
+                      "title": "Ajahn Sumedho at 92",
+                      "site_name": "Example News",
+                      "published_at": "2026-07-01"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 3000,
+      "completion_tokens": 60,
+      "server_tool_use": {
+        "tool_search": 1,
+        "tool_fetch": 0
+      }
+    }
+  }
+}
