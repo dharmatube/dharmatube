@@ -110,7 +110,7 @@ python3 glossary/validate.py
 
 - **Code**, and everything not named below: MIT ([`LICENSE`](LICENSE)), copyright THiNK UNIVERSE.
 - **The channel list, the standard and the glossary** (`channels/channels-v1.jsonl`, `docs/STANDARD.md`, `glossary/*.jsonl`): Creative Commons Attribution 4.0 International ([`LICENSE-DATA`](LICENSE-DATA)). It covers DharmaTube's own work: the selection, the classification, the scores, the written reasons, and the glossary's names, glosses and notes. It does not cover YouTube's data.
-- **The DharmaTube name and logo** (`site/public/brand/`, `site/public/favicon.svg`) are not licensed under MIT or any other licence. A fork uses its own name and logo.
+- **The DharmaTube name and logo** (`site/public/brand/`, `site/public/favicon.svg`, `site/brand-src/`) are not licensed under MIT or any other licence. A fork uses its own name and logo.
 - **Fonts and tables by others** keep their own licences: `site/public/fonts/THIRD-PARTY.txt`.
 - Videos, thumbnails, channel names and trademarks belong to their owners and to YouTube. DharmaTube only links to them and plays them in YouTube's player.
 

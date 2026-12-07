@@ -739,16 +739,16 @@ html.is-scrolled .appbar {
 }
 
 /* the logo is one <picture> (layout.tsx Brandmark): its source picks the dark file for the dark scheme, so only one file
-   is downloaded. A [data-theme] override swaps the file here. */
+   is downloaded. A [data-theme] override swaps the file here (?v= is BRAND_VERSION in layout.tsx: keep in step). */
 
 .brand picture {
   display: contents;
 }
 :root[data-theme="dark"] .brand__logo {
-  content: url("/brand/logo-dark.svg");
+  content: url("/brand/logo-dark.svg?v=2");
 }
 :root[data-theme="light"] .brand__logo {
-  content: url("/brand/logo.svg");
+  content: url("/brand/logo.svg?v=2");
 }
 .brand__word {
   font-size: 20px;

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the four DharmaTube logo options to public/brand/options/<a|b|c|d>/ as outlined SVG (no font needed to view).
-Fonts come in by argument, they are not in the repo: Inter static woff files and the Literata variable woff2 from
+"""Writes the four 2026-11 DharmaTube logo drafts to public/brand/options/<a|b|c|d>/ as outlined SVG (no font needed to
+view). Fonts come in by argument, they are not in the repo: Inter static woff files and the Literata variable woff2 from
 fontsource. Usage: python3 scripts/brand-gen.py <inter-700.woff> <inter-300.woff> <literata-wght.woff2>
-Then `node scripts/brand-png.mjs` rasterises the app icons. Option A is the installed default; to switch, copy another
-option's logo.svg, logo-dark.svg and icon.svg up one level, copy icon.svg to public/favicon.svg, and rerun brand-png."""
+These are drafts only, not published. The installed mark since 2026-12-07 is the bodhi leaf:
+public/brand/logo.svg, logo-dark.svg, icon.svg, icon-mono.svg, public/favicon.svg and the app tile sources in brand-src/,
+which `node scripts/brand-png.mjs` rasterises. Its wordmark is the one outlined here (Inter 700 + 300)."""
 import math
 import sys
 from pathlib import Path

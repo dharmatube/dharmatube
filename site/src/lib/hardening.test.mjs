@@ -129,5 +129,5 @@ test('the default link-preview picture exists at the size the pages name (og:ima
   assert.equal(png.subarray(1, 4).toString(), 'PNG')
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630])
   const layout = readFileSync(new URL('../views/layout.tsx', import.meta.url), 'utf8')
-  assert.match(layout, /\/brand\/share\.png`, width: 1200, height: 630/)
+  assert.match(layout, /brandAsset\('\/brand\/share\.png'\)}`, width: 1200, height: 630/)
 })

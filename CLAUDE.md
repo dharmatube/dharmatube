@@ -57,5 +57,5 @@ curl -s -X POST -H "$A" "$BASE/admin/search-debug?q=…"  # vector scores and ti
 ## Licences
 
 <!-- LICENCE-STATEMENT: the only place this file states the licences. The data licence is LICENSE-DATA. -->
-Code: MIT (`LICENSE`). The channel list, the standard and the glossary (`channels/channels-v1.jsonl`, `docs/STANDARD.md`, `glossary/*.jsonl`): CC BY 4.0 (`LICENSE-DATA`), which covers DharmaTube's own selection, classification, scores, reasons, renderings and notes, not YouTube's data. The DharmaTube name and logo (`site/public/brand/`, `site/public/favicon.svg`) are not licensed under MIT or any other licence; a fork uses its own.
+Code: MIT (`LICENSE`). The channel list, the standard and the glossary (`channels/channels-v1.jsonl`, `docs/STANDARD.md`, `glossary/*.jsonl`): CC BY 4.0 (`LICENSE-DATA`), which covers DharmaTube's own selection, classification, scores, reasons, renderings and notes, not YouTube's data. The DharmaTube name and logo (`site/public/brand/`, `site/public/favicon.svg`, `site/brand-src/`) are not licensed under MIT or any other licence; a fork uses its own.
 <!-- /LICENCE-STATEMENT -->

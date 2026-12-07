@@ -7,7 +7,12 @@ import { Icon, NAV_TRADITIONS } from './components'
 import { claimKey } from '../lib/claims'
 import { type FloatCtx, type Gate, pageAsks } from '../ai/entry'
 
-export const ASSET_VERSION = '24'
+export const ASSET_VERSION = '25'
+/** The brand files (public/brand/*, public/favicon.svg) are cached for a week under their own names (public/_headers), so
+ *  every link to them carries ?v=BRAND_VERSION: bump it whenever one of them changes. Keep in step: the two content:url()
+ *  lines of public/app.css (.brand__logo) and the icon URLs in public/manifest.webmanifest. 2: the bodhi leaf (2026-12-07). */
+export const BRAND_VERSION = '2'
+export const brandAsset = (p: string) => `${p}?v=${BRAND_VERSION}`
 /** The answer styles, linked in the head of pages that show answers at load (/ask) so nothing paints unstyled.
  *  The search and watch pages load them from ai.js (ensureCss) when an answer is shown. Keep the version in step with
  *  ensureCss() in public/ai.js, which skips its own link when it finds data-ai-css. */
@@ -145,14 +150,14 @@ const AiDefs = () => (
   </svg>
 )
 
-/** Logo lockup (615.53 × 100, option D) at --logo-h. One file is downloaded: the dark one comes from a <picture> source
- *  for the dark colour scheme (a hidden second <img> would be downloaded too); app.css swaps it by `content` under
- *  [data-theme]. */
+/** Logo lockup (611.81 × 100: the bodhi leaf and the wordmark) at --logo-h. One file is downloaded: the dark one comes
+ *  from a <picture> source for the dark colour scheme (a hidden second <img> would be downloaded too); app.css swaps it
+ *  by `content` under [data-theme]. */
 const Brandmark = ({ brand }: { brand?: Brand }) =>
   brand?.logo ? (
     <picture>
-      {brand.logoDark && <source srcset="/brand/logo-dark.svg" media="(prefers-color-scheme: dark)" />}
-      <img class="brand__logo" src="/brand/logo.svg" alt="DharmaTube" width="172" height="28" />
+      {brand.logoDark && <source srcset={brandAsset('/brand/logo-dark.svg')} media="(prefers-color-scheme: dark)" />}
+      <img class="brand__logo" src={brandAsset('/brand/logo.svg')} alt="DharmaTube" width="170" height="28" />
     </picture>
   ) : (
     <span class="brand__word">DharmaTube</span>
@@ -454,7 +459,7 @@ export const Layout = (p: LayoutProps) => {
   const alternates = canonical && p.origin && p.canonical === undefined ? langAlternates(p.origin, p.here ?? '/', LANG_TAGS) : []
   // Link previews (Open Graph; X, iMessage, Telegram, WhatsApp, Slack and LINE all read it). Without these a shared
   // link is a bare URL. A video page shows its thumbnail, every other page the share card.
-  const shareImage: ShareImage | undefined = p.image ?? (p.origin ? { url: `${p.origin}/brand/share.png`, width: 1200, height: 630, alt: 'DharmaTube' } : undefined)
+  const shareImage: ShareImage | undefined = p.image ?? (p.origin ? { url: `${p.origin}${brandAsset('/brand/share.png')}`, width: 1200, height: 630, alt: 'DharmaTube' } : undefined)
   return (
     <html lang={htmlLang(lang)} dir={dir} class={p.railCollapsed ? 'rail-collapsed' : undefined}>
       <head>
@@ -485,9 +490,9 @@ export const Layout = (p: LayoutProps) => {
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="DharmaTube" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
-        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="icon" href={brandAsset('/favicon.svg')} type="image/svg+xml" />
+        <link rel="apple-touch-icon" href={brandAsset('/brand/apple-touch-icon.png')} />
+        <link rel="manifest" href={brandAsset('/manifest.webmanifest')} />
         <link rel="stylesheet" href={asset('/app.css')} />
         {SERIF_PAGES.has(p.page) && <link rel="preload" as="font" type="font/woff2" href={SERIF_FONT} crossorigin="anonymous" />}
         {/* The cross-document crossfade's opt-in (its animation and the reduced-motion rule are in app.css). Inline, not
