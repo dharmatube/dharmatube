@@ -146,7 +146,8 @@ export async function searchVideosHybrid(ctx: SearchCtx, query: string, o: Searc
   const opts = kwOpts(o)
   const start = (o.page - 1) * o.size
   // A page past the hybrid window (page 4 on) needs the window's cards and the keyword hits after it: two full-text
-  // statements, each scoring every match (bm25 is most of a search's cost). Unfiltered, both read the same 4,000-match
+  // statements, each scoring the matches (bm25 is most of a search's cost; at most lib/db SEARCH_SCORE_MAX of them).
+  // Unfiltered, both read the same 4,000-match
   // window in the same order, so one statement for the ids up to the page (plus the window's worth of slack for the
   // vector hits and duplicates placed above) answers both, and the window's cards come by primary key.
   const unfiltered = !o.school && !o.handle && !o.tradition && !o.origLang && !o.contentType

@@ -1,7 +1,8 @@
 """Two-line taxonomy (decision of 2026-11-05): school (lineage and school) + content (content type), plus four layers.
 
-Replaces the A–Z tiers. `category` stays as the fine-grained internal tag; `school`, `content`
-and `layer` are what the site shows and ranks by.
+Replaces the A–Z tiers. `category` stays as the fine-grained internal tag; `school` and `content` are what the site
+shows. `layer` is a working value of the pipeline that orders lists; it is never shown and never published
+(docs/STANDARD.md, "How talks are placed").
 
 school may be None: the channel belongs to its tradition but not to one school ("General"; 综合 in Chinese).
 The per-group files still carry the old `tier` letter; it is only a fallback input here. The merged list

@@ -19,6 +19,7 @@
 // keep their rank.
 import type { Lang } from '../i18n'
 import * as q from '../lib/db'
+import { spokenScanPlan } from '../lib/ctype'
 import { hasTranscript, howUnderstood, readerFirst, transcriptKeys, understands } from '../lib/reader-first'
 import { CONTENTS, duration, SCHOOLS } from '../lib/format'
 import { cleanDescription, CONTENT_NAMES, SCHOOL_NAMES, sinceNum } from './embed-text'
@@ -596,7 +597,11 @@ const learning_path: Tool = {
       // each tradition's best few (one per channel), more than it gets to show, so the viewer's order can take the ones they
       // can follow: the same reads (ranked() scans its 1,500-row candidate window whatever the LIMIT), a longer LIMIT
       const per = tradition ? 8 : 2
-      const lists = await Promise.all(traditions.map((t) => q.ranked(ctx.db, { tradition: t, origLang: spoken || undefined, maxLevel: 1, limit: tradition ? 8 : PATH_TRADITION_CANDIDATES, perChannel: 1, maxPerChannel: 1 }).catch(() => [] as q.VideoCard[])))
+      // with a spoken language, a bounded read of the smaller of its range and the tradition's (lib/ctype spokenScanPlan;
+      // the sizes are the exporter's, in meta)
+      const sizes = spoken ? await Promise.all([q.traditionStats(ctx.db), q.languageStats(ctx.db)]).catch(() => null) : null
+      const scan = (t: string) => (sizes ? spokenScanPlan({ own: sizes[0][t]?.videos, spoken: sizes[1].find((l) => l.lang === spoken)?.videos }) : undefined)
+      const lists = await Promise.all(traditions.map((t) => q.ranked(ctx.db, { tradition: t, origLang: spoken || undefined, scan: scan(t), maxLevel: 1, limit: tradition ? 8 : PATH_TRADITION_CANDIDATES, perChannel: 1, maxPerChannel: 1 }).catch(() => [] as q.VideoCard[])))
       const more = lists.flatMap((l) => forReader(l, ctx.lang, { top: Math.min(per, 3) }).slice(0, per)).map((c) => c.video_id)
       ids = [...new Set([...ranked.map((r) => r.video_id), ...more])]
       rows = await load(ctx, ids)

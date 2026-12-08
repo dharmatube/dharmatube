@@ -263,3 +263,168 @@
     color: #1a1a1a;
   }
 }
+
+/* ---------------------------------------------------------------- passes and invitations (src/passes/views.tsx)
+   The account page's "Your AI answers" and "Invite a friend" cards, and the page behind a /redeem/ or /i/ link. Calm:
+   a small tier label, two thin bars for today's use, the site's own fields and buttons. */
+.acct-pass__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.acct-tier {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--separator);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.acct-tier:empty {
+  display: none;
+}
+/* a pass: the label carries the AI line's colours, faintly */
+.acct-pass:not([data-tier="free"]) .acct-tier {
+  background: linear-gradient(120deg, rgb(var(--ai-cool) / 0.1), rgb(var(--ai-mid) / 0.07) 55%, rgb(var(--ai-hot) / 0.09)), var(--bg);
+  box-shadow: inset 0 0 0 1px rgb(var(--ai-cool) / 0.28);
+  color: var(--text);
+}
+.acct-pass [data-pass-line] {
+  font-weight: 600;
+}
+/* one grid for both rows, so the bars line up whatever the labels and numbers are */
+.acct-meters {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding-block: 4px;
+  font-size: 14px;
+}
+.acct-meter {
+  display: contents;
+}
+.acct-meter__label {
+  color: var(--text-2);
+}
+.acct-meter__bar {
+  display: block;
+  block-size: 6px;
+  border-radius: 3px;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+.acct-meter__fill {
+  display: block;
+  block-size: 100%;
+  inline-size: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--ai-cool)), rgb(var(--ai-mid)) 60%, rgb(var(--ai-hot)));
+  transition: inline-size 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.acct-meter[data-full="true"] .acct-meter__fill {
+  background: var(--text-3);
+}
+.acct-meter__n {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  text-align: end;
+  min-inline-size: 4.5em;
+}
+.acct-note {
+  padding: 10px 14px;
+  border-radius: var(--radius-m);
+  corner-shape: squircle;
+  background: var(--bg);
+  font-size: 14px;
+}
+.acct-note[hidden] {
+  display: none;
+}
+.acct-code {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--separator);
+}
+.acct-code .acct-field {
+  max-inline-size: 420px;
+}
+.acct-code__row,
+.acct-invite__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.acct-code__input {
+  flex: 1 1 12em;
+  min-inline-size: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.acct-code__input::placeholder {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.acct-invite__url {
+  flex: 1 1 16em;
+  min-inline-size: 0;
+  font-size: 15px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+}
+.acct-invite .btn .icon {
+  margin-inline-end: 6px;
+}
+[data-invite-copy][data-done] {
+  background: var(--text);
+  color: var(--bg);
+}
+.acct-status[data-kind="ok"] {
+  color: var(--text);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .acct-meter__fill {
+    transition: none;
+  }
+}
+
+/* the page behind a /redeem/<code> or /i/<code> link */
+.pass-offer {
+  gap: 14px;
+}
+.pass-offer__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pass-offer__code {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--separator);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.pass-offer__h {
+  font-size: 19px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.pass-page[data-state="loading"] .pass-offer__h {
+  color: var(--text-3);
+}
+.pass-page[data-state="error"] .pass-offer__h {
+  font-weight: 500;
+}

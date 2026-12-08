@@ -3,7 +3,8 @@
 // and this page share one copy. Ported from FashionTube's public/account-page.js (11-29), without plans and usage.
 //   signed out  email -> 6-digit code (or the mail's one-tap link: #signin=<email>&k=<token>, read here and removed from
 //               the address bar at once; a fragment never reaches a server).
-//   signed in   the address, sync, export, delete, sign out (here or everywhere).
+//   signed in   the address, your daily answers and invitation (passes.js, while passes are shown), sync, export,
+//               delete, sign out (here or everywhere).
 //   A link opened in a browser that did not ask for that code signs in only after one more tap, and that browser is held
 //   apart from the account (sync.js hold): its lists are not sent until the person adds them. Signing out takes the
 //   account's lists out of this browser (they stay in the account); a held browser's own lists stay.
@@ -290,6 +291,7 @@ async function accountPage(api) {
     if (held) sync.hold(me.id)
     show('panel')
     paintPanel()
+    paintPasses(me)
     if (!sync.storageWorks()) return paintSync({ state: 'off' })
     if (!listening) {
       listening = true
@@ -302,6 +304,7 @@ async function accountPage(api) {
   // After a sign-out the next account that signs in here starts with a merge again (or a hold, through someone's link).
   function signedOut(note) {
     me = null
+    hidePasses()
     api.clearHint()
     sync?.stop()
     sync?.forgetSync()
@@ -315,6 +318,129 @@ async function accountPage(api) {
     const lists = await goneLists(api, me?.id ? { uid: me.id } : api.readHint())
     takeGoneNote()
     signedOut(goneNote(lists))
+  }
+
+  // ---------------------------------------------------------------- passes and invitations (src/passes/)
+  // Shown when /api/me says passes are on for this browser (PASSES_OPEN, or its preview cookie). A code or invitation
+  // opened while signed out (passes.js pending) is used once, here, right after signing in.
+  const passCard = $('[data-pass-card]')
+  const inviteCard = $('[data-invite-card]')
+  const passStatus = $('[data-pass-status]')
+  let P = null
+  const hidePasses = () => {
+    if (passCard) passCard.hidden = true
+    if (inviteCard) inviteCard.hidden = true
+  }
+  const ptr = (k, vars) => (P ? P.fmt(S, k, vars) : tr(k, vars))
+  const passSay = (text, kind = 'info') => {
+    passStatus.textContent = text || ''
+    passStatus.dataset.kind = kind
+  }
+  const okText = (d) => {
+    const m = P.okMessage(d, LANG)
+    return ptr(m.key, m.vars)
+  }
+  const errText = (res) => ptr(P.errorKey(res), { rel: P.relIn((res.data && res.data.retry_after_s) || 3600, LANG) })
+  /** A pass changed: the limit this browser remembers (ai-limit.js) no longer holds, so the next question asks again. */
+  const forgetLimit = () => {
+    try {
+      localStorage.removeItem('dt:ai-limit:v1')
+      document.dispatchEvent(new CustomEvent('dt:ai-limit'))
+    } catch {
+      /* blocked storage */
+    }
+  }
+  function renderPass(d) {
+    const ep = 'agent'
+    const tier = $('[data-pass-tier]', passCard)
+    tier.textContent = ptr(`pass.tier.${d.tier}`)
+    passCard.dataset.tier = d.tier
+    // the pass's own number, also while it is paused for the day (the bars then count the free answers)
+    const own = (d.pass_daily || d.daily)[ep]
+    $('[data-pass-line]', passCard).textContent =
+      d.tier === 'free' ? ptr('pass.line_free', { n: d.daily[ep] }) : d.via ? ptr('pass.line_via', { n: own, name: d.via }) : ptr('pass.line', { n: own })
+    $('[data-pass-ends]', passCard).textContent = d.ends_at ? ptr('pass.ends', { date: P.dateText(d.ends_at, LANG), n: d.days_left }) : ''
+    for (const m of passCard.querySelectorAll('[data-pass-meter]')) {
+      const k = m.dataset.passMeter
+      const used = Number(d.today?.[k] ?? 0)
+      const n = Number(d.daily?.[k] ?? 0)
+      m.querySelector('.acct-meter__fill').style.inlineSize = `${n > 0 ? Math.min(100, Math.round((100 * used) / n)) : 0}%`
+      m.dataset.full = String(n > 0 && used >= n)
+      $('[data-pass-n]', m).textContent = ptr('pass.today.n', { used, n })
+    }
+    $('[data-pass-resets]', passCard).textContent = ptr('pass.resets', { time: P.timeText(d.resets_at, LANG) })
+    const paused = $('[data-pass-paused]', passCard)
+    paused.hidden = !d.paused
+    paused.textContent = d.paused ? ptr('pass.paused', { time: P.timeText(d.resets_at, LANG) }) : ''
+    // the invitation
+    const inv = d.invite
+    $('[data-invite-p]', inviteCard).textContent = ptr('pass.invite.p', { days: inv.days, n: inv.daily })
+    $('[data-invite-url]', inviteCard).value = inv.url
+    $('[data-invite-joined]', inviteCard).textContent = inv.joined >= inv.cap ? ptr('pass.invite.capped', { n: inv.joined }) : inv.joined > 0 ? ptr('pass.invite.joined', { n: inv.joined }) : ptr('pass.invite.none')
+    $('[data-invite-share]', inviteCard).hidden = !P.canShare()
+    inviteCard.dataset.days = String(inv.days)
+    passCard.hidden = false
+    inviteCard.hidden = false
+  }
+  async function paintPasses(who) {
+    if (!passCard || !inviteCard || !who?.passes) return hidePasses()
+    P ||= await import('./passes.js')
+    let note = null
+    const pend = P.readPending()
+    if (pend) {
+      P.clearPending()
+      const res = await P.redeem(pend.code)
+      note = res.ok ? { text: okText(res.data), kind: 'ok' } : { text: errText(res), kind: 'error' }
+      if (res.ok) forgetLimit()
+    }
+    const res = await P.fetchPass()
+    if (!res.ok || !me) return hidePasses()
+    renderPass(res.data)
+    if (note) passSay(note.text, note.kind)
+  }
+  if (passCard && inviteCard) {
+    const form = $('[data-pass-redeem]', passCard)
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const input = $('input[name=code]', form)
+      const code = input.value.trim()
+      if (!code) return input.focus()
+      P ||= await import('./passes.js')
+      const btn = $('button', form)
+      btn.disabled = true
+      form.setAttribute('aria-busy', 'true')
+      passSay('')
+      const res = await P.redeem(code)
+      btn.disabled = false
+      form.setAttribute('aria-busy', 'false')
+      if (res.status === 401) return sessionEnded()
+      if (!res.ok) return passSay(errText(res), 'error')
+      input.value = ''
+      forgetLimit()
+      const fresh = await P.fetchPass()
+      if (fresh.ok) renderPass(fresh.data)
+      passSay(okText(res.data), 'ok')
+    })
+    const url = $('[data-invite-url]', inviteCard)
+    url.addEventListener('focus', () => url.select())
+    const copyBtn = $('[data-invite-copy]', inviteCard)
+    let copyTimer = null
+    copyBtn.addEventListener('click', async () => {
+      P ||= await import('./passes.js')
+      if (!(await P.copyText(url.value, url))) return
+      const label = $('[data-invite-copy-label]', copyBtn)
+      label.textContent = ptr('pass.invite.copied')
+      copyBtn.dataset.done = ''
+      clearTimeout(copyTimer)
+      copyTimer = setTimeout(() => {
+        label.textContent = ptr('pass.invite.copy')
+        delete copyBtn.dataset.done
+      }, 2000)
+    })
+    $('[data-invite-share]', inviteCard).addEventListener('click', async () => {
+      P ||= await import('./passes.js')
+      await P.shareLink(url.value, ptr('pass.invite.share_text', { days: inviteCard.dataset.days || '7' }))
+    })
   }
 
   // ---------------------------------------------------------------- the sign-in form
@@ -393,6 +519,8 @@ async function accountPage(api) {
     const res = await call('POST', '/api/auth/verify', { ...body, lang: LANG })
     if (!res.ok) return res
     setPending(null)
+    // signed in, the daily AI limit is higher: a limit this browser remembered from before no longer holds
+    forgetLimit()
     const fresh = await api.fetchMe()
     if (fresh?.signed_in) {
       const next = nextPath()

@@ -1,6 +1,6 @@
 // Retrieval, keyword side: heuristic keywords -> FTS5 (title/description/summaries) with filters, and
 // hydration of ids into rows. The agent (agent.ts) merges this with the vector side (vector.ts) by RRF.
-import { FTS_WEIGHTS, SEARCH_WINDOW, ftsQuery, liveStatusSql } from '../lib/db'
+import { FTS_WEIGHTS, SEARCH_SCORE_MAX, SEARCH_WINDOW, ftsQuery, ftsSample, ftsWindowSql, liveStatusSql } from '../lib/db'
 import { thumb } from '../lib/format'
 import { numToIso } from './embed-text'
 import { queryVariants } from './glossary'
@@ -144,9 +144,10 @@ export async function libraryCount(db: D1Database, query: string, cap = LIBRARY_
 /** How the agent asks (tools.ts).
  *   own      also return the best matches spoken in this language (SearchOut.own; audit 11-29 fix 1). The same bm25
  *            window gives both lists in one statement (a window function per language); only when the window holds
- *            fewer than `limit` in that language does a second, bounded statement look ten times wider for them.
- *   bounded  the bm25 windows only, never the full join over every match (a common word with a rare filter would
- *            otherwise join every match).
+ *            fewer than `limit` in that language does a second, bounded statement look at every scored match for them.
+ *   bounded  the bm25 windows only, never the channel-driven pass over every match. Every statement scores at most
+ *            lib/db SEARCH_SCORE_MAX matches either way (12-08); unbounded, only a channel filter adds a pass over the
+ *            matches among that channel's videos (not for a phrase lib/db ftsSample reads a share of).
  *   wide     start at the wide window (the second look for the own language).
  *   lang     the asker's language: the keywords are ask-terms.ts askKeywords (each glossary term in its own, Chinese and
  *            English spellings, long CJK runs cut into words) instead of every language's spelling (fix 4). */
@@ -167,7 +168,8 @@ export async function ftsSearch(db: D1Database, query: string, f: Filters, limit
   }
   if (f.schools?.length) filters.push(`v.school IN (${f.schools.map(bind).join(', ')})`)
   if (f.contents?.length) filters.push(`v.content IN (${f.contents.map(bind).join(', ')})`)
-  if (f.channelId) filters.push(`v.channel_id = ${bind(f.channelId)}`)
+  const channel = f.channelId ? bind(f.channelId) : null
+  if (channel) filters.push(`v.channel_id = ${channel}`)
   if (f.since) filters.push(`v.published_at >= ${bind(numToIso(f.since))}`)
   if (f.tradition) filters.push(`v.tradition = ${bind(f.tradition)}`)
   if (f.origLang) filters.push(`v.orig_lang = ${bind(f.origLang)}`)
@@ -185,16 +187,19 @@ export async function ftsSearch(db: D1Database, query: string, f: Filters, limit
   if (!match) return filters.length ? { ids: await best(), note: 'filters_only' } : { ids: [] }
   const m = bind(match)
   const lim = bind(limit)
-  // Same shape as searchVideos (lib/db.ts): rank the best text matches by bm25 alone, then join videos (on the contentless
-  // FTS rowid, migration 0008) for the filters and rank_score; widen only when filters leave the list short. CROSS JOIN
-  // keeps the matches as the outer loop (see searchVideos).
+  // a phrase of Thai, Lao, Burmese or Khmer letters: a share of the index, ranked without bm25 (lib/db ftsSample)
+  const sample = ftsSample(match)
+  // Same shape as searchVideos (lib/db.ts): rank the best text matches by bm25 alone (among at most SEARCH_SCORE_MAX of
+  // them, lib/db ftsWindowSql), then join videos (on the contentless FTS rowid, migration 0008) for the filters and
+  // rank_score; widen only when filters leave the list short. CROSS JOIN keeps the matches as the outer loop (see
+  // searchVideos). The pass over every match (window null) is only for a channel, driven by the channel's own videos
+  // (17,208 at most), as lib/db searchDriver: never every match of a common word joined to videos.
   const run = async (window: number | null) => {
     const sql = window
-      ? `SELECT v.video_id FROM (SELECT rowid AS r, bm25(video_fts, ${FTS_WEIGHTS}) AS b FROM video_fts WHERE video_fts MATCH ${m}
-          ORDER BY b LIMIT ${Math.max(window, limit)}) h CROSS JOIN videos v ON v.fts_rowid = h.r
+      ? `SELECT v.video_id FROM (${ftsWindowSql(m, Math.max(window, limit), sample)}) h CROSS JOIN videos v ON v.fts_rowid = h.r
         ${filters.length ? 'WHERE ' + filters.join(' AND ') : ''} ORDER BY h.b - v.rank_score / 100.0 LIMIT ${lim}`
       : `SELECT v.video_id FROM video_fts CROSS JOIN videos v ON v.fts_rowid = video_fts.rowid
-        WHERE video_fts MATCH ${m}${filters.length ? ' AND ' + filters.join(' AND ') : ''}
+        WHERE video_fts MATCH ${m} AND +video_fts.rowid IN (SELECT fts_rowid FROM videos WHERE channel_id = ${channel})${filters.length ? ' AND ' + filters.join(' AND ') : ''}
         ORDER BY bm25(video_fts, ${FTS_WEIGHTS}) - v.rank_score / 100.0 LIMIT ${lim}`
     const r = await db.prepare(sql).bind(...binds).all<{ video_id: string }>()
     return (r.results ?? []).map((x) => x.video_id)
@@ -205,8 +210,7 @@ export async function ftsSearch(db: D1Database, query: string, f: Filters, limit
     const ob = `?${binds.length + 1}`
     const sql = `SELECT video_id, own FROM (SELECT v.video_id, (v.orig_lang = ${ob}) AS own, h.b - v.rank_score / 100.0 AS s,
         ROW_NUMBER() OVER (PARTITION BY v.orig_lang = ${ob} ORDER BY h.b - v.rank_score / 100.0) AS rn
-      FROM (SELECT rowid AS r, bm25(video_fts, ${FTS_WEIGHTS}) AS b FROM video_fts WHERE video_fts MATCH ${m}
-        ORDER BY b LIMIT ${Math.max(SEARCH_WINDOW, limit)}) h CROSS JOIN videos v ON v.fts_rowid = h.r
+      FROM (${ftsWindowSql(m, Math.max(SEARCH_WINDOW, limit), sample)}) h CROSS JOIN videos v ON v.fts_rowid = h.r
       ${filters.length ? 'WHERE ' + filters.join(' AND ') : ''}) WHERE rn <= ${lim} ORDER BY s`
     const r = await db.prepare(sql).bind(...binds, own).all<{ video_id: string; own: number }>()
     const rows = r.results ?? []
@@ -218,12 +222,12 @@ export async function ftsSearch(db: D1Database, query: string, f: Filters, limit
     const both = await runBoth(o.own)
     ids = both.ids
     own = both.own
-  } else ids = await run(o.wide ? SEARCH_WINDOW * 10 : SEARCH_WINDOW)
+  } else ids = await run(o.wide ? SEARCH_SCORE_MAX : SEARCH_WINDOW)
   if (filters.length && ids.length < limit && !o.wide) {
-    ids = await run(SEARCH_WINDOW * 10)
-    if (ids.length < limit && !o.bounded) ids = await run(null)
+    ids = await run(SEARCH_SCORE_MAX)
+    if (ids.length < limit && !o.bounded && channel && sample === 1) ids = await run(null)
   }
-  // too few in their language within the first window: ten times wider, for them alone, never the full join
+  // too few in their language within the first window: every scored match, for them alone, never the full join
   if (o.own && own && own.length < limit) {
     const more = await ftsSearch(db, query, { ...f, origLang: o.own }, limit, { bounded: true, wide: true, lang: o.lang }).catch(() => ({ ids: [] as string[] }))
     own = [...new Set([...own, ...more.ids])].slice(0, limit)

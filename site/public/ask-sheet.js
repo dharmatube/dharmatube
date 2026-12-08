@@ -54,6 +54,8 @@ let sheet = null
 
 function build(fab, ctx, kit) {
   const s = ctx.s || {}
+  // counted (anonymous daily totals per kind of page, beacon.js): a ready question tapped (fq), one's own sent (ft)
+  const count = (k) => window.dtStats?.track({ t: 'a', k: `${k}:${ctx.kind || 'page'}` })
   const d = el('dialog', 'sheet ask-sheet glass glass--sheet')
   d.setAttribute('aria-labelledby', 'ask-sheet-title')
   d.tabIndex = -1
@@ -84,7 +86,10 @@ function build(fab, ctx, kit) {
       const b = el('button', 'ask-chip ask-sheet__q', q.q)
       b.type = 'button'
       b.dir = 'auto'
-      b.addEventListener('click', () => ask(q.q, true))
+      b.addEventListener('click', () => {
+        if (!busy) count('fq')
+        ask(q.q, true)
+      })
       li.append(b)
       list.append(li)
     }
@@ -147,6 +152,7 @@ function build(fab, ctx, kit) {
     e.preventDefault()
     const q = input.value.trim()
     if (!q || busy) return
+    count('ft')
     input.value = ''
     ask(q, false)
   })

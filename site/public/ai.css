@@ -1523,6 +1523,123 @@
 .ai-out > .ai-limit {
   margin-top: 4px;
 }
+/* the ways on under a person's own limit (ai-limit.js waysOn; src/passes/): sign in, invite a friend, a code. Rows in
+   the card's own style (.ai-limit__row), the AI line's violet on their small icons; the code opens in place. */
+.ai-limit__ways {
+  display: grid;
+  gap: 2px;
+  margin-block: -8px -4px;
+  margin-inline: -10px;
+}
+.ai-limit__way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+div.ai-limit__way:not(.ai-limit__way--code) {
+  min-height: 52px;
+  padding: 10px;
+}
+.ai-limit__way-i {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--lim-ink);
+}
+.ai-limit__way-t {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.ai-limit__way--invite {
+  flex-wrap: wrap;
+}
+.ai-limit__way-acts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.ai-limit__way-acts .btn[disabled] {
+  opacity: 0.55;
+}
+.ai-limit__way--code {
+  display: grid;
+  gap: 0;
+}
+.ai-limit__code-open {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ai-limit__code-open[hidden] {
+  display: none;
+}
+.ai-limit__code-open[aria-expanded="true"] .ai-limit__chev {
+  transform: rotate(90deg);
+}
+.ai-limit__code {
+  display: flex;
+  gap: 8px;
+  padding: 2px 10px 10px 42px;
+}
+.ai-limit__code[hidden] {
+  display: none;
+}
+.ai-limit__code-input {
+  flex: 1 1 10em;
+  min-width: 0;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ai-limit__code-input::placeholder {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.ai-limit__way-status {
+  margin: 0;
+  padding: 0 10px 8px 42px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.ai-limit__way-status:empty {
+  display: none;
+}
+.ai-limit__way-status[data-kind="error"] {
+  color: var(--text-2);
+}
+.ai-limit__way-status[data-kind="ok"] {
+  font-weight: 600;
+}
+/* a code was just used: the "used up" line steps back, the next question goes through */
+.ai-limit[data-unlocked] .ai-limit__head {
+  opacity: 0.55;
+}
+[dir="rtl"] .ai-limit__code,
+[dir="rtl"] .ai-limit__way-status {
+  padding-inline: 10px 42px;
+}
+@media (max-width: 767.98px) {
+  .ai-limit__ways {
+    margin-inline: -8px;
+  }
+  .ai-limit__way-t {
+    font-size: 14px;
+  }
+  /* the invitation's two buttons under its line, lined up with the text */
+  .ai-limit__way-acts {
+    flex-basis: 100%;
+    padding-inline-start: 32px;
+  }
+}
+
 
 /* the ask box while the limit holds: its placeholder says until when (ai.js), so the typed examples step aside */
 

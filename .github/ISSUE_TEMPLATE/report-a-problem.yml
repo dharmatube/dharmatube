@@ -33,7 +33,7 @@ body:
     id: wrong
     attributes:
       label: What is wrong, and what would be right?
-      description: 'For a label or translation: what it says and what it should say, with the source if you have one. For a channel: the gate of the standard it fails (G1 to G6) or the rule it breaks, and what shows it, for example "22 of the last 30 uploads are fortune telling".'
+      description: 'For a label or translation: what it says and what it should say, with the source if you have one. For a channel: the question of the standard it fails (G1 to G6) or the rule it breaks, and what shows it, for example "22 of the last 30 uploads are fortune telling".'
     validations:
       required: true
   - type: textarea

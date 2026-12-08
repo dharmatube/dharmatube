@@ -745,10 +745,10 @@ html.is-scrolled .appbar {
   display: contents;
 }
 :root[data-theme="dark"] .brand__logo {
-  content: url("/brand/logo-dark.svg?v=2");
+  content: url("/brand/logo-dark.svg?v=3");
 }
 :root[data-theme="light"] .brand__logo {
-  content: url("/brand/logo.svg?v=2");
+  content: url("/brand/logo.svg?v=3");
 }
 .brand__word {
   font-size: 20px;

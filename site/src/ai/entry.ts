@@ -189,6 +189,18 @@ export function homeAsks(t: T, texts: string[], now = new Date()): PageAsk[] {
   return [...fill(t, ['fq.begin', 'fq.meditate'], {}), ...(text ? fill(t, ['ask.text_about'], { name: text }) : fill(t, ['fq.four_truths'], {}))]
 }
 
+// ---------------------------------------------------------------- counters (lib/behavior.ts)
+
+/** The anonymous daily totals per entrance (bh_click_day, src "ai", k = one of these; target ''). The companion: shown
+ *  (cs: the strip came into view once a page view), a ready question tapped (cq), a question of one's own sent (co). The
+ *  round Ask button, per kind of page: opened (fo), a ready question tapped (fq), a question of one's own sent (ft). The
+ *  search page's Ask chips: shown (ps: the row came into view once a page view), one tapped (pq). */
+export const ENTRY_KEYS: readonly string[] = [
+  'cs', 'cq', 'co',
+  ...(['home', 'entity', 'channel', 'tradition', 'search', 'watch', 'page'] as const satisfies readonly PageKind[]).flatMap((k) => [`fo:${k}`, `fq:${k}`, `ft:${k}`]),
+  'ps:search', 'pq:search',
+]
+
 // ---------------------------------------------------------------- cache keys and the ready forms
 
 /** A ready video question's answer in KV: per video, language and question (the question's own text, checked against the

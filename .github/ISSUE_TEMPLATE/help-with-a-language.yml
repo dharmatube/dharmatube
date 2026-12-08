@@ -1,0 +1,32 @@
+name: Help with a language
+description: You know a language on the list, or one it is missing, and would like to help with it
+title: "Language: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Each language on DharmaTube needs people who know it. `docs/LANGUAGES.md` lists every language on the channel list and how many channels teach in it; a language with two channels matters as much as one with eight hundred, and a language that is not there yet matters most.
+
+        No code is needed. You can suggest channels, check that the ones on the list are what they say they are, correct the glossary's words and names in your language, or share transcripts you have the right to share. With your agreement, your name goes in `CONTRIBUTORS.md` under the language.
+  - type: input
+    id: language
+    attributes:
+      label: Which language?
+      placeholder: "e.g. Burmese, Sinhala, Khmer, Tibetan"
+    validations:
+      required: true
+  - type: checkboxes
+    id: what
+    attributes:
+      label: What would you like to do?
+      options:
+        - label: Suggest channels in this language
+        - label: Check the channels on the list in this language
+        - label: Correct the glossary (terms, texts, teachers' names) in this language
+        - label: Share transcripts or subtitles I have the right to share
+        - label: Review the site's interface text in this language
+  - type: textarea
+    id: about
+    attributes:
+      label: Anything you would like us to know
+      description: Your connection to the language or a tradition that teaches in it, what you have time for, and how you would like your name written in CONTRIBUTORS.md (or that you would rather not be named).

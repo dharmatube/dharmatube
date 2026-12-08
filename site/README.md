@@ -55,9 +55,9 @@ The fixture is plainly fictional: "示例道场", "Example Monastery", teachers 
 
 Field names follow `migrations/0001_init.sql`. A few things worth knowing:
 
-- **`videos.rank_score`** = `essence*100 + evergreen*30 + quality*20` + 15 for a 主推 channel, 5 for 收录. The exporter writes it, so ranked lists read an index instead of sorting. View counts are never part of it. Unlabeled videos sit at the band bonus and rise as labels land.
-- **`school` / `content` / `layer`** on channels and videos: the two-line taxonomy from `pipeline/taxonomy.py` (rules in `docs/STANDARD.md` section 3). `school` NULL means the channel has no single school and shows as 综合 / General in its tradition. The old `tier` columns stay in D1, unused.
-- **`videos.rank_trad`** = `rank_score` + the channel layer's boost (core +100, major +40, listed 0, watch −40). Layers only compare within one tradition, so `ranked()` uses `rank_trad` when the filter pins a tradition or school, and `rank_score` otherwise (content pages, search, mixed shelves).
+- **`videos.rank_score`** = `essence*100 + evergreen*30 + quality*20` + 15 for a channel whose working band is 主推, 5 for 收录 (an internal value per channel, never published: `docs/STANDARD.md`, "How talks are placed"; a library built from the published list gives every channel the same). The exporter writes it, so ranked lists read an index instead of sorting. View counts are never part of it. Unlabeled videos sit at the band bonus and rise as labels land.
+- **`school` / `content` / `layer`** on channels and videos: the two-line taxonomy from `pipeline/taxonomy.py` (rules in `docs/STANDARD.md`, "Where a channel is filed"). `school` NULL means the channel has no single school and shows as 综合 / General in its tradition. The old `tier` columns stay in D1, unused.
+- **`videos.rank_trad`** = `rank_score` + the channel's working layer boost (core +100, major +40, listed 0, watch −40; internal, never shown or published). Layers only compare within one tradition, so `ranked()` uses `rank_trad` when the filter pins a tradition or school, and `rank_score` otherwise (content pages, search, mixed shelves).
 - **`videos.restricted`**: needs empowerment or transmission. Feeds leave these out, while entity pages, series, channels and search keep them, and the card carries the flag so the page can show a gentle notice.
 - **`videos.orig_lang`**: the spoken language, primary subtag (a Traditional Chinese channel speaks `zh`).
 - **`video_entities.rank_score`** is a copy of the video's `rank_score` (the exporter writes both), indexed as `(type, slug, rank_score DESC)`, so an entity's best videos (watch page related and "other traditions", entity pages) read that many index entries instead of joining and sorting every video on the entity.
@@ -96,6 +96,8 @@ JSON:
 - `GET /api/subs/:id/:lang`: R2 `subs/<id>/<lang>.json` (404 if missing)
 - `GET /api/tr/:id/:lang`: R2 `tr/<id>/<lang>.json` (204 if not translated yet)
 - AI: `POST /api/agent`, `POST /api/ask`, `POST /api/translate`, `GET /api/summary/:id`, `POST /api/ask-video`, `GET /api/related2/:id`, `POST /admin/embed`
+- Usage statistics (`src/lib/behavior.ts`, `src/lib/stats-routes.ts`, `public/beacon.js`; `docs/RUNBOOK.md`, Usage statistics): `POST /api/b`, the browser's beacon (always 204; page views, visitors, country, referring site, device class, plays, clicks, the AI's entrances, as daily totals in the `USERS` database, never in `DB`), and `POST /admin/stats?days=N` (the operator's numbers, bearer `ADMIN_TOKEN`). `BEHAVIOR_LOG` "off" drops beacons and leaves the beacon out of pages; `RATE_BEACON_PER_MIN` (30) per visitor.
+- Agent access (`src/access/`, off unless `AGENT_ACCESS` is "1"; `docs/RUNBOOK.md`, Agent access): `POST /mcp` (MCP, Streamable HTTP, stateless), the same 9 tools as `GET /api/v1/*` (`/api/v1/openapi.json`), the `/agents` page, the agent section of `/llms.txt`, `POST /admin/agent-usage`. Off, all of them answer as before (404; `/llms.txt` is the file).
 
 R2 objects may be plain JSON or the pipeline's gzip bytes uploaded as they are; the Worker sniffs the gzip magic and decompresses.
 
@@ -185,6 +187,7 @@ Deploying, `secret put` and creating Cloudflare resources are done by hand, by w
 4. R2: upload every line of `seed/r2_manifest.txt` (`<local path>\t<key>`). For a few files `npx wrangler r2 object put dharmatube-subs/<key> --file <path> --remote`; at scale use the S3 API with the same keys.
 5. Turnstile: set var `TURNSTILE_SITE_KEY` and `npx wrangler secret put TURNSTILE_SECRET`.
    Contact: set var `CONTACT_EMAIL`. `/privacy` and `/terms` show it for privacy questions and takedown requests (the YouTube API Services policies ask for a way to reach the operator); empty, they say an address is coming.
+   Source: set var `REPO_URL` to the https address of the code you run (`src/lib/repo.ts`): every page's footer links it as "Source", `/about` says the code, list and glossary are open, `/agents`, `/llms.txt` and `security.txt` name it. Under the AGPL a changed copy that others use offers them its source; empty, no page names a repository.
 6. AI: uncomment `ai`, `vectorize` and `triggers` in `wrangler.jsonc`, `npx wrangler secret put ADMIN_TOKEN`, deploy, check `POST /admin/embed?n=0` (dims 256, `failed` 0), try `?n=200&dry=1`, then `?n=200`. Once the index is filled, measure `SEARCH_VECTOR_MIN_SCORE` with `POST /admin/search-debug?q=…` on relevant and unrelated queries and set it in `wrangler.jsonc`.
 7. Add a custom domain to `wrangler.jsonc` when there is one, then `npx wrangler deploy`.
 8. Read replication (no extra cost): dashboard D1 > dharmatube > Settings > Enable Read Replication, then `DB_READ_REPLICAS` "1" in `wrangler.jsonc` and deploy. `POST /admin/db-where` (bearer `ADMIN_TOKEN`) shows `served_by_region` / `served_by_primary` for a read without and one through a session. Turning it off takes up to 24 hours to stop fully.

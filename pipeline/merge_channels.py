@@ -10,7 +10,7 @@ Usage: python3 -I pipeline/merge_channels.py [--channels-dir DIR]
 import json, html, pathlib, collections, datetime, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "pipeline"))
-from verify_channels import has_stats, score  # noqa: E402  (offline: the STANDARD score, no network)
+from verify_channels import has_stats, score  # noqa: E402  (offline: the working score, no network)
 import taxonomy  # noqa: E402
 CH = pathlib.Path(sys.argv[sys.argv.index("--channels-dir") + 1]).resolve() if "--channels-dir" in sys.argv else ROOT / "channels"
 CONFLICTS = CH / "merge_conflicts.txt" if "--channels-dir" in sys.argv else ROOT / "data" / "merge_conflicts.txt"

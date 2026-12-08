@@ -1,32 +1,34 @@
 DharmaTube channel list, channel standard and glossary
-Copyright (c) 2026 THiNK UNIVERSE
+Copyright (c) 2026 THiNK UNIVERSE and the DharmaTube contributors
 
-Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
-SPDX-License-Identifier: CC-BY-4.0
-Full text: https://creativecommons.org/licenses/by/4.0/legalcode
-Summary:   https://creativecommons.org/licenses/by/4.0/
+Licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).
+SPDX-License-Identifier: CC-BY-SA-4.0
+Full text: https://creativecommons.org/licenses/by-sa/4.0/legalcode
+Summary:   https://creativecommons.org/licenses/by-sa/4.0/
 
 What this licence covers
 
   channels/channels-v1.jsonl   the channel list
-  docs/STANDARD.md             the standard that decides which channels are on the list
+  docs/STANDARD.md             what we look at before a channel is included, and how channels are filed
+  docs/LANGUAGES.md            the channel list by language (generated from the list)
   glossary/terms.jsonl         terms, with their names in each language, glosses and notes
   glossary/texts.jsonl         texts (sutras, treatises, root texts) and their names in each language
   glossary/teachers.jsonl      teachers and their names in each language
 
-  In these files the licence applies to DharmaTube's own work: which channels were selected, the tradition,
-  school, content type and layer each one is filed under, its score and band, the written reason it is there,
-  and the glossary's selection, renderings, glosses and notes.
+  In these files the licence applies to DharmaTube's own work: which channels were selected, the language, region,
+  tradition, school, category, content type and kind each one is filed under, the written reason it is there, and
+  the glossary's selection, renderings, glosses and notes.
 
 What you may do
 
   Share and adapt this material for any purpose, commercial use included, as long as you give credit, link to
-  the licence and say whether you changed anything.
+  the licence, say whether you changed anything, and share what you make from it under the same licence
+  (CC BY-SA 4.0), so that it stays open to everyone in the same way.
 
 How to give credit
 
-  DharmaTube channel list (https://dharmatube.tv), THiNK UNIVERSE, CC BY 4.0
-  DharmaTube glossary (https://dharmatube.tv), THiNK UNIVERSE, CC BY 4.0
+  DharmaTube channel list (https://dharmatube.tv), THiNK UNIVERSE and the DharmaTube contributors, CC BY-SA 4.0
+  DharmaTube glossary (https://dharmatube.tv), THiNK UNIVERSE and the DharmaTube contributors, CC BY-SA 4.0
 
 What this licence does not cover
 
@@ -35,7 +37,8 @@ What this licence does not cover
   - Video metadata, thumbnails and the videos themselves: titles, descriptions, thumbnails and videos belong to
     their owners and to YouTube. This repository contains none of them, and nothing here licenses them.
   - The teachings: talks, texts and translations belong to the teachers, translators and publishers who made them.
-  - The DharmaTube name and logo (site/public/brand/, site/public/favicon.svg): not licensed under this or any
-    other licence. A fork uses its own name and logo.
-  - The code and the rest of this repository: MIT License, see LICENSE. Fonts and tables by others keep their
-    own licences: site/public/fonts/THIRD-PARTY.txt.
+  - The DharmaTube name and logo (site/public/brand/, site/public/favicon.svg, site/brand-src/): not licensed under
+    this or any other licence. A fork uses its own name and logo.
+  - The code and the rest of this repository: GNU Affero General Public License, version 3 or (at your option) any
+    later version (AGPL-3.0-or-later), see LICENSE. Fonts and tables by others keep their own licences:
+    site/public/fonts/THIRD-PARTY.txt.

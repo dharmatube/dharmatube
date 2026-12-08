@@ -555,9 +555,10 @@ test('query plans: every statement of the accounts database uses a primary key o
     plans[name] = detail
     for (const d of detail) {
       if (/json_each/.test(d)) continue // the list of kinds asked for (at most 5 values)
-      assert.ok(!/^SCAN (users|sessions|user_state|learn_progress|auth_codes|auth_limits)\b/.test(d), `${name}: ${d}`)
+      assert.ok(!/^SCAN (users|sessions|user_state|learn_progress|auth_codes|auth_limits|passes|pass_codes|invites|referrals|pass_usage)\b/.test(d), `${name}: ${d}`)
+      // (the pass tables' indexes: deleting a user looks up the invitation rows that name it, src/passes/db.ts)
       if (/^SEARCH/.test(d))
-        assert.match(d, /USING (PRIMARY KEY|INDEX (sqlite_autoindex_\w+|sessions_user|auth_codes_exp|auth_limits_exp)|COVERING INDEX (sqlite_autoindex_\w+|sessions_user|auth_codes_exp|auth_limits_exp))/, `${name}: ${d}`)
+        assert.match(d, /USING (PRIMARY KEY|INDEX (sqlite_autoindex_\w+|sessions_user|auth_codes_exp|auth_limits_exp|passes_source|referrals_inviter)|COVERING INDEX (sqlite_autoindex_\w+|sessions_user|auth_codes_exp|auth_limits_exp|passes_source|referrals_inviter))/, `${name}: ${d}`)
     }
   }
   if (process.env.SHOW_PLANS) console.log(JSON.stringify(plans, null, 1))

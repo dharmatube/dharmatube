@@ -156,8 +156,10 @@ export type RankedOpts = FeedFilter & {
   limit: number
   offset?: number
   /** With contentType and another filter: which index range drives the read (lib/ctype scanPlan), at most
-   *  TYPE_SCAN_CAP rows of it. Without it the planner chooses, which is right only for contentType alone (/c/<type>). */
-  scan?: 'own' | 'type'
+   *  TYPE_SCAN_CAP rows of it. Without it the planner chooses, which is right only for contentType alone (/c/<type>).
+   *  With a spoken language and a tradition or school (no type): 'lang' (idx_videos_lang_rank) or 'own' (the default;
+   *  lib/ctype spokenScanPlan), always a bounded read of one range (scanCandSql). */
+  scan?: 'own' | 'type' | 'lang'
   /** Soft diversity: every `perChannel` videos from one channel cost the next ones a penalty. Default 2. */
   perChannel?: number
   /** Hard cap per channel, for shelves. Lists that page should stay soft so every video stays reachable. */
@@ -261,15 +263,22 @@ function feedWhere(f: FeedFilter, binds: unknown[], p = ''): string {
 }
 
 /**
- * The candidate rows of a type-filtered list that has another filter too (a tradition, school, spoken language or
- * channel), read from one index range of at most TYPE_SCAN_CAP rows (lib/ctype scanPlan says which):
+ * The candidate rows of a list filtered two ways where no index holds both: a type with a tradition, school, spoken
+ * language or channel, or a spoken language with a tradition or school. Read from one index range of at most
+ * TYPE_SCAN_CAP rows (lib/ctype scanPlan / spokenScanPlan say which):
  *   own   the page's own index in the list's order (tradition / school: rank_trad, spoken language / channel:
  *         rank_score). A covering read of rowids; the rows are looked up one by one and the read stops as soon as the
  *         window is full, so a common type reads little and a rare one at most the cap.
  *   type  idx_videos_type_rank (rank_score order). Same early stop when the list is in rank_score order; on a rank_trad
  *         list the type's best (up to the cap) are read and sorted by rank_trad (see scanPlan for how exact that is).
+ *   lang  idx_videos_lang_rank (rank_score order), for a spoken language with a tradition or school: the language's best
+ *         (up to the cap) sorted by rank_trad, as `type` is.
  * The outer ORDER BY names the subquery's own columns, so SQLite keeps its order instead of sorting (EXPLAIN shows no
  * temp b-tree on the `own` side).
+ * Why the language pairs (12-08): /language/<code>?tradition=<t> walked the tradition's whole rank_trad range looking
+ * for its window of a language rare in it, 307k rows and 3.1 s a read on live (7.5 s at worst), and held D1 meanwhile.
+ * Bounded, a pair whose smaller side fits under the cap (149 of the 179 pairs in the local copy, 11-20) is read whole and
+ * is exact; of the others, page 1 is full in 24 and short in 6 (pairs of 3 to 352 videos, e.g. Thai Mahayana: 8 of 119).
  */
 function scanCandSql(o: RankedOpts, rank: 'rank_trad' | 'rank_score', binds: unknown[], window: number): string {
   const bind = (v: unknown) => {
@@ -277,10 +286,13 @@ function scanCandSql(o: RankedOpts, rank: 'rank_trad' | 'rank_score', binds: unk
     return `?${binds.length}`
   }
   const cap = bind(TYPE_SCAN_CAP)
-  if (o.scan === 'type') {
-    const inner = `SELECT rowid AS r, rank_score AS rs, published_at FROM videos WHERE content_type = ${bind(o.contentType)}
+  // the other range, in rank_score order: the type's (a type filter), or the spoken language's (a language pair)
+  const alt: [column: string, key: keyof FeedFilter] | null =
+    o.contentType && o.scan === 'type' ? ['content_type', 'contentType'] : !o.contentType && o.scan === 'lang' && o.origLang ? ['orig_lang', 'origLang'] : null
+  if (alt) {
+    const inner = `SELECT rowid AS r, rank_score AS rs, published_at FROM videos WHERE ${alt[0]} = ${bind(o[alt[1]])}
       ORDER BY rank_score DESC, published_at DESC LIMIT ${cap}`
-    const rest = feedWhere({ ...o, contentType: undefined }, binds, 'v.')
+    const rest = feedWhere({ ...o, [alt[1]]: undefined }, binds, 'v.')
     const sameOrder = rank === 'rank_score'
     return `SELECT v.video_id, v.channel_id, ${sameOrder ? 's.rs' : 'v.rank_trad'} AS rs, ${sameOrder ? 's' : 'v'}.published_at AS published_at, NULL AS tk
       FROM (${inner}) s CROSS JOIN videos v ON v.rowid = s.r WHERE ${rest}
@@ -314,7 +326,9 @@ export function rankedStmt(db: D1Database, o: RankedOpts): D1PreparedStatement {
   const perChannel = Math.max(1, o.perChannel ?? 2)
   const window = Math.min(WINDOW_MAX, Math.max(WINDOW_MIN, (offset + o.limit) * 10))
   const cap = o.maxPerChannel ? `WHERE r.rn <= ${Math.max(1, Math.floor(o.maxPerChannel))}` : ''
-  const scanned = !!(o.scan && o.contentType && !o.tie && (o.school || o.tradition || o.origLang || o.channelId))
+  // a spoken language with a tradition or school is always a bounded read of one range (scanCandSql): no index holds both
+  const langPair = !o.contentType && !!o.origLang && !!(o.tradition || o.school)
+  const scanned = !o.tie && (!!(o.scan && o.contentType && (o.school || o.tradition || o.origLang || o.channelId)) || langPair)
   const where = scanned ? '' : feedWhere(o, binds)
   const n0 = binds.length
   // tie-break among equal scores: newest first, or the day's key (tk, ascending). With the key, the index no longer gives
@@ -656,9 +670,11 @@ export function entityVideos(
     o.origLang ? `v.orig_lang = ${bind(o.origLang)}` : '',
     o.contentType ? `v.content_type = ${bind(o.contentType)}` : '',
   ].filter(Boolean)
-  // A content type reads at most TYPE_SCAN_CAP of the entity's best videos (the 22 largest have 20k-195k): a rare type
-  // in a large entity then shows the best of them rather than every one, at a bounded cost.
-  const from = o.contentType
+  // A filter (content type, spoken language, tradition) reads at most TYPE_SCAN_CAP of the entity's best videos (the 22
+  // largest have 20k-195k): a rare type or language in a large entity then shows the best of them rather than every one,
+  // at a bounded cost. (A spoken language or tradition walked the entity's whole range until 5,000 matched, up to every
+  // link of a 192k-video topic and its video rows; ?spoken= views were the fifth largest D1 cost on live, 12-08.)
+  const from = o.contentType || o.origLang || o.tradition
     ? `(SELECT video_id, rank_score FROM video_entities WHERE type = ?1 AND slug = ?2 ORDER BY rank_score DESC LIMIT ${bind(TYPE_SCAN_CAP)}) ve
           CROSS JOIN videos v ON v.video_id = ve.video_id WHERE ${V_FEED}`
     : `video_entities ve JOIN videos v ON v.video_id = ve.video_id
@@ -840,7 +856,7 @@ export async function traditionStats(db: D1Database): Promise<Record<string, Rea
 export const videosByLanguage = (
   db: D1Database,
   lang: string,
-  o: { limit: number; offset?: number; perChannel?: number; tradition?: string; contentType?: string; scan?: 'own' | 'type' },
+  o: { limit: number; offset?: number; perChannel?: number; tradition?: string; contentType?: string; scan?: RankedOpts['scan'] },
 ) =>
   ranked(db, { origLang: lang, ...o })
 
@@ -956,16 +972,47 @@ export async function videosByIds(db: D1Database, ids: string[]): Promise<VideoC
  * (lib/reader-first.ts) takes `limit` of them, so the best talks the reader can follow lead. The candidate rows carry
  * orig_lang and sub_langs from the rows these reads already visit: no extra query, the same plans.
  */
-export async function related(db: D1Database, id: string, channelId: string, limit = 12, near?: { school: string | null; tradition: string | null }, reader?: string): Promise<VideoCard[]> {
-  const ents = await all<{ type: string; slug: string }>(db.prepare(`SELECT ve.type, ve.slug FROM video_entities ve
+/** One candidate of related(): what its scoring and the reader's order read. */
+export type RelatedRow = { video_id: string; channel_id: string; rank_score: number | null; orig_lang: string | null; sub_langs: string | null; ai_langs: string | null }
+/** Where related() keeps the candidate lists of entities larger than RELATED_KV_MIN (index.tsx: PAGE_DATA, a day). A
+ *  list is the entity's best RELATED_PER_ENTITY + 1 unrestricted videos by link rank, for whichever video asks. */
+export type RelatedLists = { get(type: string, slug: string): Promise<RelatedRow[] | null>; put(type: string, slug: string, rows: RelatedRow[]): void }
+/** An entity with more videos than this has its related() list kept (RelatedLists): 2,971 of 83,502 entities in the
+ *  local copy (11-20), and 98% of the rows related() read in a sample of 2,000 watch pages (12-08). A smaller one reads at
+ *  most twice its size. */
+export const RELATED_KV_MIN = 100
+const RELATED_PER_ENTITY = 200
+
+export async function related(
+  db: D1Database,
+  id: string,
+  channelId: string,
+  limit = 12,
+  near?: { school: string | null; tradition: string | null },
+  reader?: string,
+  lists?: RelatedLists,
+): Promise<VideoCard[]> {
+  const ents = await all<{ type: string; slug: string; count: number }>(db.prepare(`SELECT ve.type, ve.slug, e.count FROM video_entities ve
     JOIN entities e ON e.type = ve.type AND e.slug = ve.slug
     WHERE ve.video_id = ?1 ORDER BY e.type = 'teacher', e.count ASC LIMIT 5`).bind(id))
-  type Row = { video_id: string; channel_id: string; rank_score: number | null; orig_lang: string | null; sub_langs: string | null; ai_langs: string | null }
+  type Row = RelatedRow
+  // The shared entities' lists: a large entity's from `lists` when kept there (the same for every video of it: on live
+  // this read ran 248k times a day, about three per watch page, 12-08), else read below, whole, and kept. A list lost to
+  // a failed read is read again from D1.
+  const kept = (e: { count: number }) => !!lists && e.count > RELATED_KV_MIN
+  const stored = await Promise.all(ents.map((e) => (kept(e) ? lists!.get(e.type, e.slug).catch(() => null) : Promise.resolve(null))))
+  const toRead = ents.map((e, i) => ({ e, i })).filter((x) => !stored[x.i])
   const stmts = [
     db.prepare(`SELECT video_id, channel_id, rank_score, orig_lang, sub_langs, ai_langs FROM videos WHERE channel_id = ?1 AND video_id != ?2 AND restricted = 0
       ORDER BY rank_score DESC, published_at DESC LIMIT 6`).bind(channelId, id),
-    ...ents.map((e) => db.prepare(`SELECT v.video_id, v.channel_id, v.rank_score, v.orig_lang, v.sub_langs, v.ai_langs FROM video_entities ve JOIN videos v ON v.video_id = ve.video_id
-      WHERE ve.type = ?1 AND ve.slug = ?2 AND ve.video_id != ?3 AND v.restricted = 0 ORDER BY ve.rank_score DESC LIMIT 200`).bind(e.type, e.slug, id)),
+    // a list to keep holds the entity's best for any of its videos (this one dropped below); the same rows in the same order
+    ...toRead.map(({ e }) =>
+      kept(e)
+        ? db.prepare(`SELECT v.video_id, v.channel_id, v.rank_score, v.orig_lang, v.sub_langs, v.ai_langs FROM video_entities ve JOIN videos v ON v.video_id = ve.video_id
+      WHERE ve.type = ?1 AND ve.slug = ?2 AND v.restricted = 0 ORDER BY ve.rank_score DESC LIMIT ${RELATED_PER_ENTITY + 1}`).bind(e.type, e.slug)
+        : db.prepare(`SELECT v.video_id, v.channel_id, v.rank_score, v.orig_lang, v.sub_langs, v.ai_langs FROM video_entities ve JOIN videos v ON v.video_id = ve.video_id
+      WHERE ve.type = ?1 AND ve.slug = ?2 AND ve.video_id != ?3 AND v.restricted = 0 ORDER BY ve.rank_score DESC LIMIT ${RELATED_PER_ENTITY}`).bind(e.type, e.slug, id),
+    ),
   ]
   const fillBy = near?.school ? 'school' : near?.tradition ? 'tradition' : null
   if (fillBy) {
@@ -974,6 +1021,12 @@ export async function related(db: D1Database, id: string, channelId: string, lim
   }
   const res = await db.batch<Row>(stmts)
   const fill = fillBy ? (res.pop()?.results ?? []) : []
+  const lists_: Row[][] = ents.map((_, i) => stored[i] ?? [])
+  toRead.forEach(({ e, i }, k) => {
+    const rows = res[k + 1]?.results ?? []
+    lists_[i] = rows
+    if (kept(e)) lists!.put(e.type, e.slug, rows)
+  })
   const score = new Map<string, { s: number; row: Row }>()
   const add = (r: Row, points: number) => {
     const cur = score.get(r.video_id)
@@ -981,7 +1034,7 @@ export async function related(db: D1Database, id: string, channelId: string, lim
     else score.set(r.video_id, { s: points + (r.rank_score ?? 0) / 465, row: r })
   }
   res[0].results.forEach((r) => add(r, 1))
-  for (const r of res.slice(1)) for (const row of r.results) add(row, 1)
+  for (const l of lists_) for (const row of l.filter((r) => r.video_id !== id).slice(0, RELATED_PER_ENTITY)) add(row, 1)
   const want = reader ? limit * 2 : limit
   const perChannel = new Map<string, number>()
   const picked: Row[] = []
@@ -1191,6 +1244,12 @@ export function ftsWords(q: string): { words: string[]; segmented: boolean } {
   return { words: [...new Set(cut.flat())].slice(0, SEGMENT_MAX_TERMS), segmented }
 }
 
+/** The shortest last word that is also searched as a prefix (ftsQuery). FTS5 has no prefix index here, so a prefix
+ *  query first merges the match lists of every word that starts with it; two letters is most of a language's words.
+ *  Was 2 until 12-08; 3 keeps "han" finding Hạnh (eval-search r08). */
+export const PREFIX_MIN = 3
+const PREFIX_RE = new RegExp(`^[\\p{L}\\p{N}]{${PREFIX_MIN},}$`, 'u')
+
 /** Build a safe FTS5 MATCH expression: every term quoted; scripts without word spaces split per character (matches the
  *  exporter); a long run of them cut into words first (ftsWords). */
 export function ftsQuery(q: string): string | null {
@@ -1205,7 +1264,9 @@ export function ftsQuery(q: string): string | null {
   const parts = terms.map((term, i) => {
     const split = term.replace(NOSPACE, ' $1 ').trim().replace(/\s+/g, ' ')
     const isLast = i === terms.length - 1
-    const prefix = isLast && !/\s/.test(split) && /^[\p{L}\p{N}]{2,}$/u.test(split) ? '*' : ''
+    // the last word is also a prefix (a word being typed: "medit" finds meditation), from PREFIX_MIN letters: a shorter
+    // prefix merges the lists of every word it starts before the first row ("th"* 0.7 s, "me"* 0.3 s warm locally)
+    const prefix = isLast && !/\s/.test(split) && PREFIX_RE.test(split) ? '*' : ''
     if (plain && /^[dD][a-zA-Z]{0,6}$/.test(split)) {
       grouped = true
       return `("${split}"${prefix} OR "đ${split.slice(1)}"${prefix})`
@@ -1263,23 +1324,29 @@ export async function keywordQuery(db: D1Database, q: string): Promise<string> {
   if (!segmented || words.length < 2 || !all) return q
   const matches = words.map((w) => ftsQuery(w)).filter((m): m is string => !!m)
   if (matches.length !== words.length) return q
-  const exists = (i: number) => `EXISTS (SELECT 1 FROM video_fts WHERE video_fts MATCH ?${i})`
-  const cols = [`${exists(1)} AS whole`, ...matches.map((_, i) => `(SELECT count(*) FROM (SELECT rowid FROM video_fts WHERE video_fts MATCH ?${i + 2} LIMIT ${RELAX_COUNT_CAP})) AS c${i}`)]
+  // a sentence of Thai, Lao, Burmese or Khmer words is counted in one share of the index (ftsSample: every word of it
+  // read whole cost a scan of letters each in a large share of the index), the counts scaled up
+  const sample = ftsSample(all)
+  const range = ftsRange(sample)
+  // (whether all its words meet is asked in that share too: a ten-word Thai question whose words never meet read every
+  // list to its end, 1 s on the local copy; 0.02 s in a sixty-fourth of the index)
+  const exists = (i: number) => `EXISTS (SELECT 1 FROM video_fts WHERE video_fts MATCH ?${i}${range})`
+  const cols = [`${exists(1)} AS whole`, ...matches.map((_, i) => `(SELECT count(*) FROM (SELECT rowid FROM video_fts WHERE video_fts MATCH ?${i + 2}${range} LIMIT ${Math.ceil(RELAX_COUNT_CAP / sample)})) AS c${i}`)]
   try {
     const r = await db.prepare(`SELECT ${cols.join(', ')}`).bind(all, ...matches).first<Record<string, number>>()
     if (!r || r.whole) return q
-    const counts = matches.map((_, i) => Number(r[`c${i}`]) || 0)
+    const counts = matches.map((_, i) => (Number(r[`c${i}`]) || 0) * sample)
     const ranked = words.map((w, i) => ({ w, n: counts[i], i })).filter((x) => x.n > 0).sort((a, b) => a.n - b.n || a.i - b.i)
     const cands = relaxCandidates(ranked.length)
     let has: Record<string, number> | null = null
     if (cands.length) {
       const pm = cands.map((c) => c.map((j) => ftsQuery(ranked[j].w)).join(' '))
       has = await db
-        .prepare(`SELECT ${pm.map((_, i) => `(SELECT count(*) FROM (SELECT rowid FROM video_fts WHERE video_fts MATCH ?${i + 1} LIMIT ${RELAX_ENOUGH})) AS p${i}`).join(', ')}`)
+        .prepare(`SELECT ${pm.map((_, i) => `(SELECT count(*) FROM (SELECT rowid FROM video_fts WHERE video_fts MATCH ?${i + 1}${range} LIMIT ${Math.ceil(RELAX_ENOUGH / sample)})) AS p${i}`).join(', ')}`)
         .bind(...pm)
         .first<Record<string, number>>()
     }
-    const pick = pickRelaxed(words, counts, (_c, i) => Number(has?.[`p${i}`]) || 0)
+    const pick = pickRelaxed(words, counts, (_c, i) => (Number(has?.[`p${i}`]) || 0) * sample)
     return pick ? pick.join(' ') : q
   } catch (err) {
     console.error('keyword relax', String(err).slice(0, 160))
@@ -1307,12 +1374,74 @@ export const FTS_WEIGHTS = '6.0, 1.0, 3.0, 3.0, 6.0, 6.0, 4.0'
  *  Deepest /search page: 50 × 24 = 1,200. */
 export const SEARCH_WINDOW = 4000
 
+/**
+ * The most full-text matches one statement scores (bm25) and joins to videos. bm25 is computed for every match before
+ * the best are kept, and its cost per match (the column sizes, the positions) is most of a search: a word in 190k-750k
+ * videos (meditation, 法, "the") took 0.15-0.6 s warm on the local copy, 1.7 s cold, and the windowed search ran 2.7 s on
+ * live on average, 8.6 s at worst (12-08), holding D1 meanwhile. Now the matches are taken in the index's own order (the
+ * FTS rowid, a hash of the video id: no order of quality) up to this many, scored, and the best SEARCH_WINDOW kept.
+ * A query with at most this many matches is ranked exactly as before; a commoner one is ranked over that sample (the
+ * same 20,000 every time). The same budget as a list's deepest window (WINDOW_MAX) and a filtered list's scan
+ * (TYPE_SCAN_CAP). A phrase of Thai, Lao, Burmese or Khmer letters is read differently (ftsSample).
+ */
+export const SEARCH_SCORE_MAX = 20000
+
+/** Letters of the scripts the exporter indexes one character a token whose alphabets are so small that every letter is
+ *  in a large share of the index: Thai, Lao, Burmese, Khmer (Han and kana have thousands of characters). */
+const DENSE_CHAR = /^[฀-๿຀-໿က-႟ក-៿]$/u
+/** The FTS rowid space: export_d1.fts_rowid is a 63-bit hash, uniform over [0, 2^63). */
+const FTS_ROWID_SPAN = 2n ** 63n
+
+/**
+ * How much of the index a full-text statement reads for this MATCH expression: 1 = all of it, or 1/n of the FTS rowid
+ * space (a uniform sample of the videos, the same one every time) for a phrase of two or more Thai, Lao, Burmese or
+ * Khmer letters. Such a phrase has to compare the positions of letters that are each in a large share of the index, all
+ * of them, however few videos hold the phrase: bm25 counts each phrase's videos over the whole index first. One Thai
+ * word cost 0.15-1.1 s warm on the local copy (อานาปานสติ: 1.07 s), several seconds on live, where the windowed search
+ * read 36.8k rows in 8.6 s (12-08); a rowid range is read in proportion (ftsRange). n grows with the letters:
+ * twice their number, rounded up to a power of two, 4 to 64 (ธรรม 1/8, อานาปานสติ 1/32: about 0.03-0.06 s locally).
+ * These phrases are then ranked without bm25 (ftsWindowSql): a match in a title first, then the caller's rank_score.
+ */
+export function ftsSample(match: string | null): number {
+  let dense = 0
+  for (const ph of match?.match(/"[^"]*"/g) ?? []) {
+    const toks = ph.slice(1, -1).split(' ').filter(Boolean)
+    const d = toks.filter((t) => DENSE_CHAR.test(t)).length
+    if (toks.length >= 2 && d >= 2) dense += d
+  }
+  if (!dense) return 1
+  let n = 4
+  while (n < dense * 2 && n < 64) n *= 2
+  return n
+}
+
+/** The SQL condition on video_fts.rowid for ftsSample's share of the index ('' for all of it): the top 1/n of the rowid
+ *  space. FTS5 seeks to the lower bound, but checks an upper bound only at a match, so after the last match in a bottom
+ *  share it read on to the next one, or to the end of every list when there was none (a ten-word Thai question: 1.04 s
+ *  for 1/64 at the bottom, 0.02 s at the top, local copy); a top share ends where the lists end. */
+export const ftsRange = (sample: number, col = 'rowid') => (sample > 1 ? ` AND ${col} >= ${FTS_ROWID_SPAN - FTS_ROWID_SPAN / BigInt(sample)}` : '')
+
+/**
+ * The best `window` text matches (rowid r, score b: lower is better) among the first SEARCH_SCORE_MAX. `m` is the MATCH
+ * parameter (?n), `sample` ftsSample's answer for it.
+ *   1        bm25: the inner LIMIT stops the match (and bm25) before the sort, so SQLite cannot flatten it into the
+ *            outer ORDER BY
+ *   n > 1    the matches in 1/n of the rowid space (ftsRange), b = -10 for a match in a title (the original, Chinese
+ *            or English title: a second read of the same range, the expression under a column filter), else 0. The
+ *            callers add -rank_score / 100 (at most 4.65), so title matches come first, each group in rank order.
+ */
+export const ftsWindowSql = (m: string, window: number, sample = 1) =>
+  sample > 1
+    ? `SELECT r, b FROM (SELECT rowid AS r, CASE WHEN rowid IN (SELECT rowid FROM video_fts WHERE video_fts MATCH '{title title_zh title_en} : (' || ${m} || ')'${ftsRange(sample)}) THEN -10.0 ELSE 0.0 END AS b
+        FROM video_fts WHERE video_fts MATCH ${m}${ftsRange(sample)} LIMIT ${SEARCH_SCORE_MAX}) ORDER BY b LIMIT ${Math.min(window, SEARCH_SCORE_MAX)}`
+    : `SELECT r, b FROM (SELECT rowid AS r, bm25(video_fts, ${FTS_WEIGHTS}) AS b FROM video_fts WHERE video_fts MATCH ${m} LIMIT ${SEARCH_SCORE_MAX}) ORDER BY b LIMIT ${Math.min(window, SEARCH_SCORE_MAX)}`
+
 export type SearchOpts = {
   school?: string
   handle?: string
   tradition?: string
   origLang?: string
-  /** videos.content_type. It does not widen the window past ten times (see searchRows). */
+  /** videos.content_type. It does not widen the window past the scored matches (see searchRows). */
   contentType?: string
   /** The type's share of all videos (the cron's counts), when known: a type too rare to fill a page from the first
    *  window starts at the wider one, so it pays for one full-text pass instead of two. */
@@ -1348,11 +1477,12 @@ export const searchVideos = (db: D1Database, q: string, opts: SearchOpts) => sea
 export const searchVideoIds = async (db: D1Database, q: string, opts: SearchOpts) =>
   (await searchRows<{ video_id: string }>(db, q, opts, 'v.video_id')).map((r) => r.video_id)
 
-/** A filtered search whose wider window still came up short reads every match of the word (a rare tradition, spoken
- *  language, school or one channel with a common word): joining all of them to videos read 1.06M rows locally for
- *  "meditation" in one channel (11-27). A filter narrower than this many videos drives that pass instead: only matches
- *  among its videos are scored and joined (the same rows in the same order). A channel always drives (17,208 at most). */
-export const SEARCH_DRIVE_MAX = 50000
+/** A filtered search whose wider window still came up short, on a word with more matches than one statement scores
+ *  (SEARCH_SCORE_MAX), reads the matches among the filter's own videos (a rare tradition, spoken language, school or one
+ *  channel with a common word): only a filter narrower than this many videos drives that pass, so it scores and joins
+ *  at most this many (joining every match to videos read 1.06M rows locally for "meditation" in one channel, 11-27). A
+ *  channel always drives (17,208 at most). A wider filter keeps the wider window's answer. Was 50,000 until 12-08. */
+export const SEARCH_DRIVE_MAX = SEARCH_SCORE_MAX
 
 /** The filter that drives the every-match pass, as a condition on video_fts.rowid, or null. */
 function searchDriver(opts: SearchOpts, bind: (v: unknown) => string): string | null {
@@ -1372,6 +1502,8 @@ function searchDriver(opts: SearchOpts, bind: (v: unknown) => string): string | 
 async function searchRows<T>(db: D1Database, q: string, opts: SearchOpts, cols: string): Promise<T[]> {
   const match = ftsQuery(q)
   if (!match) return []
+  // a phrase of Thai, Lao, Burmese or Khmer letters: a share of the index, ranked without bm25 (ftsSample)
+  const sample = ftsSample(match)
   const run = (window: number | null) => {
     const where: string[] = []
     const binds: unknown[] = [match]
@@ -1393,10 +1525,11 @@ async function searchRows<T>(db: D1Database, q: string, opts: SearchOpts, cols: 
     // walks every video of the tradition (idx_videos_tradition_trad, 534k rows) and probes the matches, 0.4 s instead of 0.08.
     // The window is re-ranked and paged on (row, score) first; only the page's rows are joined to their card columns and
     // channel (finding B3: the 4,000 matches no longer carry wide rows through the sort). Same rows, same order.
+    // The window is taken from at most SEARCH_SCORE_MAX matches (ftsWindowSql); the driven pass (window null) only runs
+    // for a filter of fewer than SEARCH_DRIVE_MAX videos (searchDriver), so no statement here scores more than that.
     const sql = window
       ? `WITH pg AS (SELECT v.rowid AS vr, h.b - v.rank_score / 100.0 AS s
-          FROM (SELECT rowid AS r, bm25(video_fts, ${FTS_WEIGHTS}) AS b FROM video_fts WHERE video_fts MATCH ?1
-            ORDER BY b LIMIT ${Math.max(window, opts.offset + opts.limit)}) h
+          FROM (${ftsWindowSql('?1', Math.max(window, opts.offset + opts.limit), sample)}) h
           CROSS JOIN videos v ON v.fts_rowid = h.r${opts.handle ? ' JOIN channels c ON c.channel_id = v.channel_id' : ''}
           ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY s LIMIT ${limit} OFFSET ${offset})
         SELECT ${cols} FROM pg CROSS JOIN videos v ON v.rowid = pg.vr JOIN channels c ON c.channel_id = v.channel_id ORDER BY pg.s`
@@ -1405,27 +1538,30 @@ async function searchRows<T>(db: D1Database, q: string, opts: SearchOpts, cols: 
         ORDER BY bm25(video_fts, ${FTS_WEIGHTS}) - v.rank_score / 100.0 LIMIT ${limit} OFFSET ${offset}`
     return all<T>(db.prepare(sql).bind(...binds))
   }
-  // Every pass scores all the word's matches (bm25), whatever its window: one pass, not two, when the first window
-  // could not hold a page of this type anyway (documentary 0.2% x 4,000 = 8 rows).
+  // Every pass scores the same matches (bm25, at most SEARCH_SCORE_MAX), whatever its window: one pass, not two, when
+  // the first window could not hold a page of this type anyway (documentary 0.2% x 4,000 = 8 rows).
   const enough0 = Math.min(opts.enough ?? opts.limit, opts.limit)
   // an upload-date or length filter stays inside the first window (SEARCH_FILTER_CAP)
   if (opts.since || opts.len || opts.capped) return run(SEARCH_WINDOW)
-  if (opts.contentType && opts.typeShare != null && opts.typeShare * SEARCH_WINDOW < 2 * enough0) return run(SEARCH_WINDOW * 10)
+  if (opts.contentType && opts.typeShare != null && opts.typeShare * SEARCH_WINDOW < 2 * enough0) return run(SEARCH_SCORE_MAX)
   const rows = await run(SEARCH_WINDOW)
   // Without a filter the window already holds every match up to this page. A filter (school, tradition, spoken language,
-  // channel) can leave the page short: try ten times the window, and only then pay for every match (a narrow filter on a
-  // very common word, e.g. English talks matching 法: seconds at 1.38M videos). A content type stops at the wider window:
-  // the best 40,000 text matches are where a page of documentaries or Q&A on a common word comes from, and a rare type
-  // on a common word would otherwise always pay for every match.
+  // channel) can leave the page short: try every scored match (the wider window), and only then, for a word with more
+  // matches than one statement scores, the matches among a narrow filter's own videos (searchDriver: a channel, or a
+  // filter of fewer than SEARCH_DRIVE_MAX videos). A content type, or a wider filter, stops at the wider window: never a
+  // pass over every match (a narrow filter on a very common word, e.g. English talks matching 法: seconds at 1.38M videos).
   const filtered = !!(opts.school || opts.tradition || opts.origLang || opts.handle || opts.contentType)
   const enough = enough0
   if (!filtered || rows.length >= enough) return rows
+  // a sampled phrase: every match of its share of the index, and no pass beyond that share
+  if (sample > 1) return run(SEARCH_SCORE_MAX)
   // A window that already held every match is the every-match answer: the doclist alone says how many there are
   // (no bm25: a fraction of a pass), so a short page on an uncommon word costs one pass, not three.
-  const n = await matchCount(db, match, SEARCH_WINDOW * 10 + 1)
+  const n = await matchCount(db, match, SEARCH_SCORE_MAX + 1)
   if (n <= SEARCH_WINDOW) return rows
-  const wider = await run(SEARCH_WINDOW * 10)
-  return wider.length >= enough || opts.contentType || n <= SEARCH_WINDOW * 10 ? wider : run(null)
+  const wider = await run(SEARCH_SCORE_MAX)
+  if (wider.length >= enough || opts.contentType || n <= SEARCH_SCORE_MAX) return wider
+  return searchDriver(opts, () => '') ? run(null) : wider
 }
 
 /** Matches of a MATCH expression, counted up to `cap` from the doclist (no bm25, no join). */
@@ -1500,8 +1636,10 @@ export const searchPool = (db: D1Database, q: string, opts: Omit<SearchOpts, 'li
 export async function matchesMoreThan(db: D1Database, q: string, cap: number): Promise<boolean> {
   const match = ftsQuery(q)
   if (!match) return false
-  const r = await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM video_fts WHERE video_fts MATCH ?1 LIMIT ?2)`).bind(match, cap + 1).first<{ n: number }>()
-  return (r?.n ?? 0) > cap
+  // a sampled phrase (ftsSample) is counted in its share of the index and scaled up
+  const sample = ftsSample(match)
+  const r = await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM video_fts WHERE video_fts MATCH ?1${ftsRange(sample)} LIMIT ?2)`).bind(match, Math.ceil((cap + 1) / sample)).first<{ n: number }>()
+  return (r?.n ?? 0) * sample > cap
 }
 
 /** Which of these videos (≤ 150 ids) carry the entity: the search page's "about it" signal. One probe per id on

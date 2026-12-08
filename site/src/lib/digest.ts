@@ -10,8 +10,11 @@
 //   database overloads   minutes D1 refused work, and minutes the site guard did (lib/busy.ts)
 //   ingest               with INGEST_ENABLED "1": D1 ingest_usage for the ET day (ingest/ingest.ts ingestDay): videos
 //                        added / skipped / taken down, YouTube units against INGEST_UNITS_DAY, labelling spend
+//   passes               while PASSES_OPEN is not off (src/passes/): people with a live pass by tier, codes used the day
+//                        before (USERS passes, by index), and the pass holders' tokens ai:<day>:pass:tokens against
+//                        PASS_DAILY_TOKEN_BUDGET
 //   alerts open          after this hour's run (lib/notify.ts)
-// Cost: ~10 KV reads, 2-4 KV lists and one GraphQL query a day.
+// Cost: ~10 KV reads, 2-4 KV lists and one GraphQL query a day (+1 KV read and 2 USERS reads with passes on).
 import { budgetFor, DEFAULT_SUMMARY_TOKEN_BUDGET, DEFAULT_TOKEN_BUDGET, nextEtMidnight } from '../ai/guard'
 import { DEFAULT_SEARCH_VECTOR_DAILY_MAX } from '../ai/search'
 import { numVar, type AiBindings } from '../ai/types'
@@ -20,6 +23,9 @@ import { busyMinutes } from './busy'
 import { etDay } from './format'
 import type { HealthEnv } from './health'
 import { send } from './notify'
+import { digestFigures } from '../passes/db'
+import { passesGate } from '../passes/gate'
+import { DEFAULT_PASS_TOKEN_BUDGET } from '../passes/tiers'
 
 /** The Worker's name in wrangler.jsonc: what the analytics are filtered by. */
 export const SCRIPT_NAME = 'dharmatube'
@@ -64,7 +70,9 @@ export async function dailyDigest(env: HealthEnv, now: number, openAlerts: numbe
   // translation's own budget, when the owner has set one (ai/guard.ts budgetFor); else it is inside the shared one
   const trBudget = budgetFor(env as AiBindings, 'translate')
   const ingestOn = ((env as { INGEST_ENABLED?: string }).INGEST_ENABLED ?? '').trim() === '1'
-  const [calls, tokens, summaryTokens, trTokens, qvec, d1, guard, req, ing] = await Promise.all([
+  const usersDb = (env as { USERS?: D1Database }).USERS
+  const passesOn = passesGate(env) !== 'off' && !!usersDb
+  const [calls, tokens, summaryTokens, trTokens, qvec, d1, guard, req, ing, pass] = await Promise.all([
     Promise.all(EPS.map((ep) => n(`ai:${day}:${ep}:g`))),
     n(`ai:${day}:tokens`),
     n(`ai:${day}:summary:tokens`),
@@ -74,6 +82,9 @@ export async function dailyDigest(env: HealthEnv, now: number, openAlerts: numbe
     busyMinutes(env.RL, 'guard', start, end).catch(() => null),
     workerRequests(env, start, end).catch((err) => (console.error('digest analytics', String(err).slice(0, 120)), undefined)),
     ingestOn ? ingestDay(env.DB, day) : Promise.resolve(null),
+    passesOn
+      ? Promise.all([digestFigures(usersDb!, start, end), n(`ai:${day}:pass:tokens`)]).catch((err) => (console.error('digest passes', String(err).slice(0, 120)), null))
+      : Promise.resolve(null),
   ])
   const c = Object.fromEntries(EPS.map((ep, i) => [ep, calls[i]])) as Record<(typeof EPS)[number], number>
   const budget = numVar(env.AI_DAILY_TOKEN_BUDGET, DEFAULT_TOKEN_BUDGET)
@@ -90,11 +101,19 @@ export async function dailyDigest(env: HealthEnv, now: number, openAlerts: numbe
     `查询向量 ${short(qvec)}/${short(qMax)}`,
     `数据库过载 ${d1 ?? '?'} 分钟（限流 ${guard ?? '?'} 分钟）`,
     ...(ingestOn ? [ingestPart(ing, numVar((env as { INGEST_UNITS_DAY?: string }).INGEST_UNITS_DAY, INGEST_DEFAULTS.unitsDay))] : []),
+    ...(passesOn ? [passPart(pass, numVar((env as { PASS_DAILY_TOKEN_BUDGET?: string }).PASS_DAILY_TOKEN_BUDGET, DEFAULT_PASS_TOKEN_BUDGET))] : []),
     `未解决报警 ${openAlerts}`,
   ]
   const line = `DharmaTube 日报 ${day.slice(5)}：${parts.join(' · ')}`
   const s = await send(env, line, '', { only: 'telegram' })
-  return { day, line, sent: s.telegram, figures: { requests: req ?? null, calls: c, tokens, summary_tokens: summaryTokens, ...(trTokens != null ? { translate_tokens: trTokens } : {}), query_vectors: qvec, d1_minutes: d1, guard_minutes: guard, open_alerts: openAlerts, ...(ingestOn ? { ingest: ing } : {}) } }
+  return { day, line, sent: s.telegram, figures: { requests: req ?? null, calls: c, tokens, summary_tokens: summaryTokens, ...(trTokens != null ? { translate_tokens: trTokens } : {}), query_vectors: qvec, d1_minutes: d1, guard_minutes: guard, open_alerts: openAlerts, ...(ingestOn ? { ingest: ing } : {}), ...(passesOn && pass ? { passes: { ...pass[0], tokens: pass[1] } } : {}) } }
+}
+
+/** The passes in one part: people with a live pass by tier, codes used the day before, the pass holders' tokens. */
+export function passPart(p: [{ tiers: Record<string, number>; redeemed: number }, number] | null, budget: number): string {
+  if (!p) return '通行证 读取失败'
+  const [f, tokens] = p
+  return `通行证 体验 ${f.tiers.trial ?? 0}·亲友 ${f.tiers.friend ?? 0}·团体 ${f.tiers.org ?? 0} · 昨天用码 ${f.redeemed} · 通行证词元 ${short(tokens)}/${short(budget)}（${pct(tokens, budget)}）`
 }
 
 /** The ingest's day in one part: added, skipped, taken down, units, spend. */

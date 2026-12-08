@@ -2,6 +2,8 @@
 // the plans are checked in src/account/account.test.mjs (EXPLAIN QUERY PLAN over every statement in SQL). Nothing here
 // touches the content database (DB).
 
+import { deleteStatements as passDeletes } from '../passes/db'
+
 export type User = {
   id: string
   email: string
@@ -71,9 +73,11 @@ export async function userSessions(db: D1Database, userId: string): Promise<Sess
   return (await db.prepare(SQL.userSessions).bind(userId).all<Session>()).results ?? []
 }
 
-/** Everything about one person, in one round trip (one transaction): lists, progress, sessions, the row. */
+/** Everything about one person, in one round trip (one transaction): lists, progress, passes, the invitation and the
+ *  invitation rows naming the account (src/passes/db.ts), sessions, the row. */
 export async function deleteUser(db: D1Database, userId: string) {
   await db.batch([
+    ...passDeletes(db, userId),
     db.prepare(SQL.deleteUserState).bind(userId),
     db.prepare(SQL.deleteUserProgress).bind(userId),
     db.prepare(SQL.deleteUserSessions).bind(userId),

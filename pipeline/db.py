@@ -134,12 +134,20 @@ def init_db(path: Path = DB_PATH) -> sqlite3.Connection:
     return connect(path)
 
 
+# A channel list that carries no working values (no band and no score on a row: the published list, docs/STANDARD.md)
+# loads every channel alike, with the first of them. Each channel then gets everything the pipeline and the site do for
+# any channel: its playlists read, its new talks among the home page's newest, its uploads looked for as often as any.
+# The working list has a band on every row, so this never applies to it.
+EVEN_BAND, EVEN_LAYER = "主推", "core"
+
+
 def seed_channels(con: sqlite3.Connection, jsonl: Path = CHANNELS_JSONL) -> int:
     """Upsert channels from channels-v1.jsonl. Keeps pull_status/progress for existing rows.
 
     Excluded rows are preserved: the excluded / excluded_reason columns (see
     pipeline/exclude_channels.py) are never written here, and an excluded channel is no longer in
     channels-v1.jsonl at all, so re-seeding neither deletes it nor clears its exclusion.
+    A row without band and score (the published list) gets EVEN_BAND and EVEN_LAYER, the same for every channel.
     """
     n = 0
     with jsonl.open(encoding="utf-8") as f:
@@ -151,6 +159,8 @@ def seed_channels(con: sqlite3.Connection, jsonl: Path = CHANNELS_JSONL) -> int:
             cid = r.get("channel_id")
             if not cid:
                 continue
+            if "band" not in r and "score" not in r:
+                r = {**r, "band": EVEN_BAND, "layer": r.get("layer") or EVEN_LAYER}
             con.execute(
                 """INSERT INTO channels (channel_id, handle, name, school, content, layer, category, language, region, tradition,
                      kind, dharma, subscribers, video_count, last_upload_days, why, score, band, uploads_playlist)

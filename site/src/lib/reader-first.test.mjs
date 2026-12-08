@@ -194,6 +194,60 @@ test('related videos on the watch page: the reader\'s first three, the rest in r
   assert.deepEqual(ids(await related(zhTr, 'th-watching', 'UCown', 12, near, 'zh')).slice(0, 3), ['th-topic-004', 'zh-topic-001', 'zh-topic-002'], 'a finished zh translation: followable')
 })
 
+test('related videos: a large entity\'s list kept in KV gives the same videos, and the next page reads no list of it', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const { RELATED_KV_MIN } = await import('./db.ts')
+  const sq = new DatabaseSync(':memory:')
+  const dir = new URL('../../migrations/', import.meta.url)
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) sq.exec(readFileSync(new URL(f, dir), 'utf8'))
+  const vIns = sq.prepare(`INSERT INTO videos (video_id, channel_id, title, orig_lang, tradition, school, rank_score, rank_trad, restricted, live_status, published_at) VALUES (?, ?, ?, 'en', 'theravada', 'thai-forest', ?, ?, ?, 'none', '2025-01-01T00:00:00Z')`)
+  const veIns = sq.prepare(`INSERT INTO video_entities (type, slug, video_id, rank_score) VALUES (?, ?, ?, ?)`)
+  // a large topic (260 videos), a small text (30), both on the video watched; 40 channels, scores in ties
+  const N = 260
+  for (let i = 0; i < N; i++) {
+    const id = `vid${String(i).padStart(8, '0')}`
+    const score = 400 - (i % 37) * 5
+    vIns.run(id, `UC${String(i % 40).padStart(22, '0')}`, `Talk ${i}`, score, score, i % 53 === 5 ? 1 : 0)
+    veIns.run('topic', 'meditation', id, score)
+    if (i % 9 === 0) veIns.run('text', 'metta-sutta', id, score)
+  }
+  sq.exec(`INSERT INTO channels (channel_id, name) SELECT DISTINCT channel_id, channel_id FROM videos`)
+  sq.exec(`INSERT INTO entities (type, slug, name, count) VALUES ('topic', 'meditation', 'Meditation', ${N}), ('text', 'metta-sutta', 'Metta Sutta', 30)`)
+  const log = []
+  const d1 = {
+    prepare: (sql) => {
+      const s = (a = []) => ({ bind: (...b) => s(b), all: async () => (log.push(sql), { results: sq.prepare(sql).all(...a).map((r) => ({ ...r })) }) })
+      return s()
+    },
+    batch: async (stmts) => Promise.all(stmts.map((x) => x.all())),
+  }
+  const kv = new Map()
+  const puts = []
+  const lists = { get: async (t, s) => kv.get(`${t}:${s}`) ?? null, put: (t, s, rows) => (puts.push(`${t}:${s}`), kv.set(`${t}:${s}`, rows)) }
+  const watched = 'vid00000018' // carries both
+  const near = { school: 'thai-forest', tradition: 'theravada' }
+  const plain = ids(await related(d1, watched, 'UC0000000000000000000018', 12, near, 'en'))
+  log.length = 0
+  const first = ids(await related(d1, watched, 'UC0000000000000000000018', 12, near, 'en', lists))
+  assert.deepEqual(first, plain)
+  assert.deepEqual(puts, ['topic:meditation'], `only the entity over ${RELATED_KV_MIN} videos is kept`)
+  assert.equal(kv.get('topic:meditation').length, 201, 'its best 201, the watched video among them')
+  assert.ok(kv.get('topic:meditation').some((r) => r.video_id === watched))
+  assert.ok(!first.includes(watched))
+  log.length = 0
+  // another video of the same topic: its list from KV, nothing read for it
+  const other = 'vid00000027'
+  const want = ids(await related(d1, other, 'UC0000000000000000000027', 12, near, 'en'))
+  log.length = 0
+  assert.deepEqual(ids(await related(d1, other, 'UC0000000000000000000027', 12, near, 'en', lists)), want)
+  assert.ok(!log.some((sql) => /ve\.slug = \?2 AND v\.restricted = 0 ORDER BY ve\.rank_score DESC LIMIT 201/.test(sql)), 'the kept list is not read again')
+  assert.equal(puts.length, 1)
+  // a list that cannot be read from KV is read from D1, as without one
+  const broken = { get: async () => { throw new Error('kv down') }, put: () => {} }
+  assert.deepEqual(ids(await related(d1, other, 'UC0000000000000000000027', 12, near, 'en', broken)), want)
+})
+
 // ---------------------------------------------------------------- ai_langs (migration 0011): what the site stored itself
 
 test('ai_langs: a transcript or finished translation in the reader\'s language is followable; a stored transcript in any language is the weaker signal', async () => {

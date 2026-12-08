@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Channel-list helpers that work offline: the seed line format and the STANDARD.md score. No network.
+"""Channel-list helpers that work offline: the seed line format, the checks of docs/STANDARD.md that numbers can
+decide (G3-G5), and the pipeline's working score per channel (docs/STANDARD.md, "How talks are placed"). No network.
 
 This file used to verify the seed list by fetching public YouTube pages (@handle/videos tabs and search results)
 with a browser User-Agent and reading channel ids and subscriber counts out of the HTML. YouTube's Developer
@@ -11,7 +12,8 @@ taken out of channels/*.jsonl and the .md lists. Channel facts now come only fro
 API-checked additions files. The page caches data/verify_cache_*.json hold scraped data and should be deleted.
 
 What is left, used by merge_channels.py, apply_additions.py and exclude_channels.py:
-  score(row)      STANDARD.md v1 gates and score: authority 40 + dharma 20 + activity 15 + reach 15 + depth 10.
+  score(row)      gates G3-G5 of docs/STANDARD.md, then the working score (never published per channel):
+                  authority 40 + dharma 20 + activity 15 + reach 15 + depth 10.
                   Rows without the statistics keep the score and band they were given (merge_channels.py does not
                   recompute those).
   load_seed(path) parse a seed file (offline)
@@ -61,7 +63,8 @@ def has_stats(row: dict) -> bool:
 
 
 def score(row):
-    """Standard v1 (docs/STANDARD.md): authority 40 + relevance 20 + activity 15 + size 15 + depth 10; the hard gates first.
+    """The gates of docs/STANDARD.md that numbers can check (G3-G5) first, then the pipeline's working score (docs/STANDARD.md,
+    "How talks are placed"; never published per channel): authority 40 + relevance 20 + activity 15 + size 15 + depth 10.
     Inputs subscribers / videos / last_upload_days must be YouTube API values (or absent)."""
     kind, subs = row.get("kind", "creator"), row.get("subscribers") or 0
     vids, days = row.get("videos"), row.get("last_upload_days")

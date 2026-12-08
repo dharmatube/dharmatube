@@ -6,13 +6,15 @@ import { raw } from 'hono/html'
 import { dictFor, type Lang, type T } from '../i18n'
 import { jsonForScript } from '../lib/format'
 import { PageHead } from '../views/components'
+import { PassCards } from '../passes/views'
 
 export type AccountProps = { t: T; lang: Lang }
 
 /** The strings account-page.js uses, for this language (English where one is missing). */
 function clientStrings(lang: Lang) {
   const d = dictFor(lang)
-  return Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('account.')))
+  // pass.*: the pass and invitation cards (src/passes/views.tsx), filled by the same script
+  return Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('account.') || k.startsWith('pass.')))
 }
 
 export const AcctData = (p: AccountProps) => (
@@ -141,6 +143,10 @@ export const AccountPage = (p: AccountProps) => {
               {t('account.signout.note')}
             </p>
           </section>
+
+          {/* passes and invitations (src/passes/): shown by account-page.js when /api/me says passes are on for this
+              browser (PASSES_OPEN), from GET /api/me/pass */}
+          <PassCards t={t} />
 
           <section class="acct-card" aria-labelledby="acct-sync-h">
             <h2 class="acct-card__h" id="acct-sync-h">

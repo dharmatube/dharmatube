@@ -19,7 +19,8 @@
 import { RATE_UNITS, type RateBinding, type RateClass } from './rate'
 import { noteBusy } from './busy'
 
-export const SITE_WEIGHTS: Record<RateClass, number> = { search: 4, heavy: 2, pages: 1 }
+/** beacon: never spent (POST /api/b reads nothing of the library's DB, and rateClasses gives it no class). */
+export const SITE_WEIGHTS: Record<RateClass, number> = { search: 4, heavy: 2, pages: 1, beacon: 0 }
 /** Units a minute, site-wide per location: about 4 uncached page views a second, or one new search a second. Tune with
  *  scripts/load-test.mjs (its first 5xx marks the real ceiling). */
 export const DEFAULT_SITE_UNITS_PER_MIN = 240

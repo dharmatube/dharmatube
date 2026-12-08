@@ -341,6 +341,86 @@ follow?.addEventListener('change', () => {
   }
 })
 
+// ---------------------------------------------------------------- anonymous usage statistics (beacon.js)
+// Only when the page says YouTube marks this video "not made for kids" (data.track; Developer Policies III.E.4), the
+// statistics are on (window.dtStats: BEHAVIOR_LOG, and the browser sends neither GPC nor Do Not Track) and it is not a
+// live stream. Measured by this page: seconds while the player reports PLAYING (our clock), whether it reported ENDED,
+// and 30-second segments of playback position that were played, played again after a backward seek, or jumped over by a
+// forward seek. Each segment counts once per page view. Nothing here names the viewer.
+const stats = window.dtStats
+const SEG = 30
+const bh = {
+  on: !!stats?.enabled && data.track === true && !data.live,
+  sec: 0, // seconds not sent yet
+  played: false,
+  sentPlay: false,
+  ended: false,
+  sentEnd: false,
+  watched: new Set(),
+  rewatched: new Set(),
+  skipped: new Set(),
+  out: { w: new Set(), r: new Set(), s: new Set() }, // not sent yet
+  pos: null, // last position (s)
+  at: 0, // performance.now() of that position
+  cur: -1, // segment of the last sample
+}
+function bhSample(now) {
+  if (!bh.on || !ready) return
+  const pos = player.getCurrentTime()
+  if (typeof pos !== 'number' || !Number.isFinite(pos)) return
+  let back = false
+  if (bh.pos != null) {
+    const rate = Number(player.getPlaybackRate?.()) || 1
+    const expected = ((now - bh.at) / 1000) * rate
+    const delta = pos - bh.pos
+    if (delta > expected + 2) {
+      // forward seek: whole segments between the old and the new position were skipped
+      for (let i = Math.floor(bh.pos / SEG) + 1; i < Math.floor(pos / SEG); i++) {
+        if (!bh.watched.has(i) && !bh.skipped.has(i)) {
+          bh.skipped.add(i)
+          bh.out.s.add(i)
+        }
+      }
+    } else if (delta < -1.5) back = true
+  }
+  // Entering a segment (or jumping back inside one): new -> watched; seen before -> rewatched.
+  // Plain playback only ever enters new segments, so "seen before" means the viewer went back to it.
+  const b = Math.floor(pos / SEG)
+  if (b !== bh.cur || back) {
+    if (!bh.watched.has(b)) {
+      bh.watched.add(b)
+      bh.out.w.add(b)
+    } else if (!bh.rewatched.has(b)) {
+      bh.rewatched.add(b)
+      bh.out.r.add(b)
+    }
+  }
+  bh.cur = b
+  bh.pos = pos
+  bh.at = now
+}
+if (bh.on) {
+  stats.onFlush(() => {
+    const s = Math.floor(bh.sec)
+    const ev = {
+      t: 'w',
+      v: data.id,
+      play: bh.played && !bh.sentPlay ? 1 : 0,
+      s,
+      end: bh.ended && !bh.sentEnd ? 1 : 0,
+      sw: [...bh.out.w],
+      sr: [...bh.out.r],
+      ss: [...bh.out.s],
+    }
+    if (!ev.play && !ev.s && !ev.end && !ev.sw.length && !ev.sr.length && !ev.ss.length) return []
+    bh.sec -= s
+    bh.sentPlay ||= !!ev.play
+    bh.sentEnd ||= !!ev.end
+    bh.out = { w: new Set(), r: new Set(), s: new Set() }
+    return [ev]
+  })
+}
+
 // ---------------------------------------------------------------- player
 // Where playback is goes into the history with the seconds watched (state.js addWatchTime: pos, dur), for "Continue
 // watching" on the home page and for picking up here next time. Not on a video made for kids (collect).
@@ -377,14 +457,21 @@ function maybeResume() {
 function tick() {
   if (!ready) return
   const now = performance.now()
-  pendingSec += (now - lastTick) / 1000
+  const dt = (now - lastTick) / 1000
+  pendingSec += dt
   lastTick = now
+  if (bh.on) {
+    bh.sec += dt
+    if (bh.sec >= 1) bh.played = true
+    bhSample(now)
+  }
   if (pendingSec >= 10) flushWatch()
   if (lines.length) setCurrent(findIdx(lines, player.getCurrentTime() * 1000))
 }
 function start() {
   if (timer) return
   lastTick = performance.now()
+  bh.at = lastTick // a seek while paused still shows up as a jump on the first tick
   timer = setInterval(tick, 250)
 }
 function stop() {
@@ -427,6 +514,7 @@ function initPlayer() {
           maybeResume()
           start()
         } else stop()
+        if (e.data === YT.PlayerState.ENDED) bh.ended = true
         // watched to the end: nothing to go back to (pos = the length)
         if (e.data === YT.PlayerState.ENDED && collect) {
           const { dur } = posNow()

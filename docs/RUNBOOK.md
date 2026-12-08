@@ -213,6 +213,164 @@ counted on the account and on the network (src/ai/guard.ts).
 Local: `npx wrangler d1 migrations apply USERS --local`, then
 `npx wrangler dev --port 8815 --host 127.0.0.1:8815 --var ACCOUNTS_OPEN:1`; the code is printed in the terminal.
 
+## Passes
+
+More AI answers a day for a signed-in person, free (`site/src/passes/`): a gift code for friends and family, one code per
+monastery or organisation for its members, and invitations (a friend who joins through someone's link: both get a few
+days). Every number is in one table, `site/src/passes/tiers.ts` (at launch: free 5 a day; trial 20 for 7 days per
+invitation, the inviter's first 10 friends counted; gift 50 for 365 days, one account per code; organisation 100 for 365
+days, up to 300 accounts per code). A pass is counted on the account only, against `PASS_DAILY_TOKEN_BUDGET` (3M tokens a
+day, ~$1.17 at most); when that is spent, pass holders have the free allowance until midnight ET and are told so. Crisis
+help is answered before any limit, as everywhere.
+
+Go live, in this order (from `site/`):
+
+1. The tables: `npx wrangler d1 migrations apply USERS --remote` (applies `migrations-users/0002_passes.sql`; new tables
+   only, nothing existing is rewritten).
+2. Deploy. `PASSES_OPEN` ships as `"preview"`: nothing changes for visitors; a browser that opens any page with
+   `?pass_preview=1` sees the passes (`?pass_preview=0` ends it).
+3. Make a code for yourself and try it in the preview browser (`/redeem/<code>` signed out, then signed in; the account
+   page; an invitation link in a second browser with a new address; the limit card on `/ask`).
+4. Set `"PASSES_OPEN": "1"` in `wrangler.jsonc` and deploy. `"0"` (or anything but `1`/`preview`) turns it all off at
+   once: no pass applies, the pass routes answer 404; codes and passes are kept for when it is on again.
+
+Codes (`site/scripts/passes.mjs`, the token in `DHARMATUBE_ADMIN_TOKEN`; it wraps `POST /admin/passes`):
+
+```bash
+node scripts/passes.mjs create friend --count 20 --label "launch friends"      # 20 gift codes, one line to send each
+node scripts/passes.mjs create org --name "Example Monastery" --code EXAMPLE --max 300
+node scripts/passes.mjs list                                                    # members, today's and total use
+node scripts/passes.mjs revoke DT-ABCD-EFGH                                     # the code stops; its passes end now
+node scripts/passes.mjs extend EXAMPLE --days 365                               # every pass from it: a year more
+```
+
+`--lang en` prints the lines to send in English (default Chinese). An organisation can be told its member count and total
+answers (`list`); nothing identifies its members or their questions. The daily digest has one more part: people with a
+live pass by tier, codes used the day before, and the pass budget used.
+
+## Agent access
+
+An MCP server at `/mcp` (Streamable HTTP, stateless, no sign-in), the same 9 read-only tools as JSON under `/api/v1/*`
+(described in `/api/v1/openapi.json`), the `/agents` page on how to connect (8 languages) and an agent section in
+`/llms.txt` (`site/src/access/`). No model runs on our side: the connecting agent's model does the thinking; search by
+meaning takes /search's cached query vectors under `SEARCH_VECTOR_DAILY_MAX`. Off until `AGENT_ACCESS` is "1": while
+off, `/mcp`, `/api/v1/*` and `/agents` answer the same 404s as before and `/llms.txt` is the static file (the Worker hands
+it to the assets before the app runs; `assets.run_worker_first` lists that one file).
+
+The tools: `search_videos`, `get_video`, `get_name` (a teacher, text, topic or practice), `list_names`, `get_channel`,
+`get_series`, `define_term` (the glossary), `learning_path` (the /learn planner, no model) and `library_guide`. Every
+result is a whitelist of fields: title, the AI-written English title and summary (at most 300 characters, 160 in lists),
+channel, date, length, tradition, school, type, level, spoken language, the subtitle languages (codes only), the names
+of a talk's teachers, texts and topics, and both links (`https://dharmatube.tv/v/<id>` and YouTube). Never: view, like or
+subscriber counts, descriptions, transcript or subtitle text. Lists hold at most 20 and have no further pages. The rules
+of the site's own AI apply first: a crisis message gets the help text only (no read, nothing kept), distress keeps talks
+on death out and puts the help lines first, restricted talks are never listed (`get_video` says only that one is),
+teachers and groups the library leaves out get no talks, and rows naming them are dropped.
+
+Limits (vars in `wrangler.jsonc`, counters in KV `RL` under `agent:`): `AGENT_LIMIT_IP_MINUTE` 20 and `AGENT_LIMIT_IP_DAY`
+3,000 tool calls per IP (IPv6 per /64), `AGENT_LIMIT_GLOBAL_DAY` 10,000 for everyone, `AGENT_PATHS_DAY` 200 new study plans
+a day (plans already made come from KV). Over a limit: 429 with Retry-After. Hosted clients (Claude, ChatGPT) call from
+a few shared addresses, so their users share one IP's limits. While on, `/mcp` and `/api/v1/*` leave the per-visitor
+limits and the request-level site guard; each tool call goes through the site guard itself (`SITE_D1_UNITS_PER_MIN`),
+spending only when it reaches D1: a search or a new study plan 4 units, a name 2, the rest 1. Results are kept in KV
+(`PAGE_DATA`, keys `ag1:`) from 10 minutes (a search) to a day (a name, a term), so a repeated call reads no D1.
+
+Go live, in this order (from `site/`):
+
+1. Look at the limits above and decide them; and at what is exposed (the list above). The privacy page and the terms do
+   not mention the access yet (the `/agents` page says what it keeps: the per-IP counters for 48 hours, calls per tool
+   per day, and for 60 days the words of searches, names, terms and plans that found little, never a message that got
+   help lines).
+2. Cloudflare security rules: a rule that challenges GET pages except `/api/` and `.json`/`.txt` paths would challenge
+   `/agents` (GET) and `/mcp` (a GET from a browser, which is sent on to `/agents`). MCP clients call `/mcp` with POST
+   from servers that cannot solve a challenge: if any rule applies to POST, exempt `/mcp` for every method. `/api/v1/*`,
+   `/api/v1/openapi.json` and `/llms.txt` already pass such a rule.
+3. Deploy with `AGENT_ACCESS` "0" (the deploy carries `run_worker_first` for `/llms.txt`). Check that `/llms.txt` is the
+   file as before and that `/mcp`, `/api/v1/guide` and `/agents` answer 404.
+4. Locally, with the switch on: `npx wrangler dev --port 8816 --host 127.0.0.1:8816 --var AGENT_ACCESS:1`, then
+   `curl -s 'http://127.0.0.1:8816/api/v1/search?q=heart+sutra&limit=3'`, the MCP Inspector on
+   `http://127.0.0.1:8816/mcp`, and `/agents?lang=zh`. Local dev searches by keywords only (no Vectorize binding there).
+5. Set `"AGENT_ACCESS": "1"` in `wrangler.jsonc` and deploy. Check: `curl -s https://dharmatube.tv/api/v1/guide`;
+   `curl -s -X POST https://dharmatube.tv/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
+   (9 tools); `/agents` in two languages; `/llms.txt` has "For AI agents"; then add it to Claude as a custom connector
+   and ask a question that needs a talk, a teacher and a study plan.
+6. Watch the first days: the usage report below, `npx wrangler tail` for `agent busy` and `agent error`, the hourly health
+   check and D1 insights (`npx wrangler d1 insights dharmatube --timePeriod 1h --sort-by time --sort-type sum --json`).
+
+Turning it off is `"AGENT_ACCESS": "0"` and a deploy: everything above goes back to 404 at once; the counters expire on
+their own (48 hours, 60 and 90 days).
+
+Usage (the token in `DHARMATUBE_ADMIN_TOKEN`; works with the switch off too):
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $DHARMATUBE_ADMIN_TOKEN" "https://dharmatube.tv/admin/agent-usage?days=7"
+# per ET day: total, errors, calls per tool, via mcp / http, new_paths, and `wanted`: the searches, names, terms and
+# study plans that found little (what the library is missing)
+```
+
+## Usage statistics
+
+The site's own numbers (`site/src/lib/behavior.ts`, routes in `site/src/lib/stats-routes.ts`, the browser side in
+`site/public/beacon.js`; ported from FashionTube's viewing statistics, with visits added). Every page loads a small
+script that sends a beacon (`POST /api/b`, `text/plain`, always answered 204). Only real browsers are counted: a client
+that fetches pages without running them (most crawlers) sends nothing, and a beacon from a bot user agent or another
+site is dropped. Daily totals per ET day, nothing per person:
+
+- page views by kind of page (home, watch, teacher, text, topic, practice, channel, series, list, search, ask, learn,
+  about, other) and interface language;
+- visitors and new visitors: the browser keeps in local storage the day it was last counted and the day it was first
+  counted and sends "first today" / "first ever" with a page view (a browser whose own lists, history or watch later,
+  start on an earlier day counts as returning: it was here before the counting began); the server only adds 1;
+- page views and visitors by country (`request.cf.country`, two letters, `XX` unknown) and by device class (mobile below
+  768 px, tablet below 1280, desktop: the site's own layouts, from the window's width);
+- arrivals by the other site's host name (never a path or query; this site's own hosts and none count as `direct`, on
+  the first page view of the day only) and by a `?utm_source=` or `?ref=` tag (a short slug);
+- on watch pages: plays, seconds, plays to the end and 30-second segments played, replayed and skipped, per video (and
+  plays per video and language); clicks search words -> video, a name's / channel's / series' page -> video, related
+  talk -> video, a name under a talk -> its page; the AI's entrances (`ENTRY_KEYS` in `site/src/ai/entry.ts`).
+
+Not counted: anything on the page of a video marked made for kids (`made_for_kids` 1: the page sends nothing at all;
+NULL and 0 are counted, since the library only ever marks the kids videos), playback of live streams, browsers sending Global Privacy Control or Do Not Track. Never
+stored: IP address, cookie, id, user agent, the referrer's path. A click that opens a video is kept by the browser for
+up to two minutes and sent by the opened video's own page, so the Made For Kids rule needs no read of the library's DB.
+
+Storage: four tables in the accounts database `dharmatube-users` (binding `USERS`,
+`site/migrations-users/0003_stats.sql`), never in the library's DB. One beacon is one batch of at most 14 row writes
+(`MAX_ROWS_PER_BEACON`: a page view 2 to 4, a video 2, up to 4 clicks, up to 4 entrances); a usual page view writes 2 or
+3. `RATE_BEACON_PER_MIN` (30) beacons a minute per visitor, plus a per-isolate flood limit; over them a beacon is dropped
+quietly. Rows older than 13 months are deleted by the cron run at 04:00 New York time. The privacy page has a
+"Statistics" section while the switch is on.
+
+Go live, in this order (from `site/`):
+
+1. Apply the migration (four new empty tables; nothing existing is read or rewritten):
+   `npx wrangler d1 migrations list USERS --remote` (only `0003_stats.sql` should be pending), then
+   `npx wrangler d1 migrations apply USERS --remote`.
+2. Deploy: `npx wrangler deploy`. `BEHAVIOR_LOG` is "on" in `wrangler.jsonc`; `ASSET_VERSION` changed, so pages are
+   rendered again as they are asked for (the copy under the previous version stands in meanwhile).
+3. Check: open a page in a browser, then `POST /admin/stats?days=1` (below) shows a page view and a visitor; the privacy
+   page has the "Statistics" section. The site's security rule challenges some GET pages but not `/api/*`, so
+   `POST /api/b` passes it.
+
+Reading the numbers (the token in `DHARMATUBE_ADMIN_TOKEN`):
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $DHARMATUBE_ADMIN_TOKEN" "https://dharmatube.tv/admin/stats?days=7"
+# per_day (visitors, new_visitors, views), totals, page, lang, country (top 20), device, ref (top 20), utm, videos (top
+# 20 by plays, with watch_s and completion), clicks per source, search and entity (top 20 click pairs, average place),
+# ai (entrance uses). ?days= 1 to 90, default 7. Reads USERS only, each table by its day range.
+STATS_DAYS=30 bash scripts/stats.sh   # the same, printed compactly at the end of the site snapshot
+```
+
+The first days' "new visitors" run high: a browser that was here before the counting began but kept no list (no
+history, no watch later) counts as new once. Cloudflare's zone analytics count every request, crawlers included, so
+they are always higher.
+
+Kill switch: `"BEHAVIOR_LOG": "off"` and a deploy. `/api/b` then accepts and drops everything, pages no longer load the
+beacon (the edge-cache key carries the switch, so no copy with it is served), and the privacy page reads as before. The
+tables stay until their rows age out; to empty them at once:
+`npx wrangler d1 execute USERS --remote --command "DELETE FROM bh_visit_day; DELETE FROM bh_video_day; DELETE FROM bh_video_lang_day; DELETE FROM bh_click_day"`.
+
 ## Restore the database (D1 Time Travel)
 
 D1 keeps 30 days of point-in-time history. A restore replaces the whole database in place, so note where you are first.

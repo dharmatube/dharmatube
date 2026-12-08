@@ -87,3 +87,13 @@ export function scanPlan(o: { own: number | null | undefined; type: number | nul
   const own = o.own == null || !Number.isFinite(o.own) ? Infinity : o.own
   return o.type < own ? 'type' : 'own'
 }
+
+/**
+ * Which range drives a list of one spoken language within a tradition or school (/language/<code>?tradition=, the
+ * curator's beginner talks per tradition): no index holds both, so one range is read, at most TYPE_SCAN_CAP rows, and
+ * the other filter applies to those rows (db.ts scanCandSql). The smaller one drives, as in scanPlan: `lang` is
+ * idx_videos_lang_rank (sorted by rank_trad after the read), `own` the tradition's or school's rank_trad range (in order,
+ * stopping early). Sizes are video counts (meta language_stats / tradition_stats); an unknown language size: `own`.
+ */
+export const spokenScanPlan = (o: { own: number | null | undefined; spoken: number | null | undefined }): 'own' | 'lang' =>
+  scanPlan({ own: o.own, type: o.spoken }) === 'type' ? 'lang' : 'own'

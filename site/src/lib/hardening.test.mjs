@@ -8,7 +8,7 @@ const { Hono } = await import('hono')
 const { canonicalUrl, channelLd, channelShareImage, entityLd, homeLd, isoDuration, jsonLdText, videoLd, videoShareImage } = await import('./seo.ts')
 const { trailingSlash } = await import('./paths.ts')
 const { httpsOnly } = await import('./https.ts')
-const { deltaFor, overRate, RATE_UNITS, rateClasses, rateLimitOf } = await import('./rate.ts')
+const { botOf, botOver, deltaFor, overRate, RATE_UNITS, rateClasses, rateLimitOf } = await import('./rate.ts')
 const { ipBucket } = await import('../ai/guard.ts')
 
 const O = 'https://dharmatube.example'
@@ -130,4 +130,32 @@ test('the default link-preview picture exists at the size the pages name (og:ima
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630])
   const layout = readFileSync(new URL('../views/layout.tsx', import.meta.url), 'utf8')
   assert.match(layout, /brandAsset\('\/brand\/share\.png'\)}`, width: 1200, height: 630/)
+})
+
+test('a named crawler is counted as one visitor whatever its addresses; people are not', async () => {
+  assert.equal(botOf('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0)'), 'claudebot')
+  assert.equal(botOf('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.3; +https://openai.com/gptbot)'), 'gptbot')
+  assert.equal(botOf('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1'), null)
+  const seen = new Map()
+  const rate = { limit: async ({ key, delta }) => { const n = (seen.get(key) ?? 0) + delta; seen.set(key, n); return { success: n <= RATE_UNITS } } }
+  const ua = 'compatible; GPTBot/1.3'
+  let refused = 0
+  for (let i = 0; i < 30; i++) if (await overRate(rate, {}, `10.0.${i}.1`, ['pages'], ua)) refused++
+  assert.equal(refused, 10, '20 a minute by default: the 21st to 30th are refused, each from a new address')
+  assert.equal(await overRate(rate, {}, '10.9.9.9', ['pages'], 'Mozilla/5.0 Safari'), null, 'a person is not in the crawler count')
+  assert.equal(await overRate(rate, { RATE_BOT_PER_MIN: '0' }, '10.9.9.8', ['pages'], ua), null, '"0": crawlers are counted per address only')
+})
+
+test('the KV brake for named crawlers: one uncached page per slot for each crawler, people never', async () => {
+  const store = new Map()
+  const kv = { get: async (k) => store.get(k) ?? null, put: async (k, v) => void store.set(k, v) }
+  const ua = 'compatible; ClaudeBot/1.0'
+  const t0 = 1_800_000_000_000
+  assert.equal(await botOver(kv, { RATE_BOT_PER_MIN: '6' }, ua, t0), false, 'the first page of a slot passes')
+  assert.equal(await botOver(kv, { RATE_BOT_PER_MIN: '6' }, ua, t0 + 3000), true, 'the next within 10 s is refused')
+  assert.equal(await botOver(kv, { RATE_BOT_PER_MIN: '6' }, 'compatible; GPTBot/1.3', t0 + 3000), false, 'another crawler has its own slot')
+  assert.equal(await botOver(kv, { RATE_BOT_PER_MIN: '6' }, ua, t0 + 10_000), false, 'the next slot passes')
+  assert.equal(await botOver(kv, { RATE_BOT_PER_MIN: '6' }, 'Mozilla/5.0 Safari', t0), false, 'a person is never in it')
+  assert.equal(await botOver(kv, { RATE_BOT_PER_MIN: '0' }, ua, t0 + 3000), false, '"0" turns it off')
+  assert.equal(await botOver({ get: async () => { throw new Error('kv') }, put: async () => {} }, {}, ua, t0), false, 'a failing KV lets the page through')
 })

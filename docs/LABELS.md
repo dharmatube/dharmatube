@@ -29,7 +29,7 @@ python3 pipeline/label_videos.py --live --provider anthropic --sample 200 --max-
 ```
 
 - **Can be labeled** = `is_short=0 AND is_live=0 AND detail_fetched=1`, and no label yet from this version of the prompt (and not in `label_errors` either, unless `--retry-errors` is given).
-- **Sample**: stratified by band (featured / listed / reserve) × school (channels with no school form one stratum); every stratum gets at least 1, the rest is shared out in proportion to each stratum's videos. The seed is fixed (default `--seed 20261103`), and the draw is written to `data/label_sample.json`. Running again with the same N and seed reuses that file, so the 200 videos a mock run labeled are the same 200 a live run labels. A different N, or `--resample`, draws again; the old file is kept as `label_sample.prev-<time>.json`.
+- **Sample**: stratified by the channel's working band (an internal value of the pipeline, never published: `docs/STANDARD.md`, "How talks are placed") × school (channels with no school form one stratum); every stratum gets at least 1, the rest is shared out in proportion to each stratum's videos. The seed is fixed (default `--seed 20261103`), and the draw is written to `data/label_sample.json`. Running again with the same N and seed reuses that file, so the 200 videos a mock run labeled are the same 200 a live run labels. A different N, or `--resample`, draws again; the old file is kept as `label_sample.prev-<time>.json`.
 - **Resuming**: every result is written to the database at once; Ctrl-C stops sending new requests, waits for those in flight, saves and exits. A rerun skips what is done.
 - `--db PATH` uses another database (for tests); the subtitles directory then defaults to `<the database's directory>/subs`, and the sample file and the log go there too. `--glossary-dir PATH` uses another glossary.
 
@@ -88,7 +88,7 @@ USER slots:
 
 | slot | source |
 |---|---|
-| `channel_name` `school_name` `content_name` `tradition` `category` `band` `region` `language` | the channels table; `school_name` and `content_name` are the English names in `pipeline/taxonomy.py` (General when there is no school); the band comes with its English name (主推/featured) |
+| `channel_name` `school_name` `content_name` `tradition` `category` `band` `region` `language` | the channels table; `school_name` and `content_name` are the English names in `pipeline/taxonomy.py` (General when there is no school); `band` is the channel's working band with an English word (主推/featured), an internal value that is not published (`docs/STANDARD.md`, "How talks are placed") |
 | `published` `duration` | the videos table |
 | `declared_lang` | `default_audio_language` → `default_language`; `not set` when neither is there |
 | `title` | videos.title |

@@ -11,8 +11,12 @@
 // indexes on those properties, created BEFORE the first upsert (scripts/provision.sh). level and restricted are not in the
 // metadata: tools.ts filters those on the hydrated rows.
 // The /search page uses the same pieces with a cache, a daily cap, a minimum score and a timeout (src/ai/search.ts).
+// getIndex(env, host, { waitUntil }) gives the same hybrid search with the query vector taken through qvec.ts (edge cache,
+// the daily cap SEARCH_VECTOR_DAILY_MAX shared with /search, QVEC_TIMEOUT_MS): the agent access (src/access/data.ts).
+// Capped or late, that search is keyword-only, as the /search page is; `vectorState` says which.
 import * as q from '../lib/db'
 import { embedQueries, type EmbedProfile, readProfile } from './embed-model'
+import { queryVectorWithin } from './qvec'
 import { DEFAULT_EXACT_MS, scoredQuery } from './vec-score'
 import { isLocalHost } from './provider'
 import { fuseHybrid, interleave, meanVector } from './rank'
@@ -21,6 +25,13 @@ import { estTokens } from './text'
 import { numVar, type AiBinding, type AiBindings } from './types'
 
 export type Usage = { embedTokens: number }
+
+/** Query vectors through qvec.ts instead of a direct embedding call (getIndex's third argument). */
+export type QvecOpts = { env: AiBindings; hostname: string; max: number; timeoutMs: number; waitUntil?(p: Promise<unknown>): void }
+/** The wait for a query vector on that path: the /search page's (search.ts SEARCH_VECTOR_TIMEOUT_MS). */
+export const QVEC_TIMEOUT_MS = 2000
+/** SEARCH_VECTOR_DAILY_MAX when unset (search.ts DEFAULT_SEARCH_VECTOR_DAILY_MAX). */
+const QVEC_DAILY_MAX = 5000
 
 export interface VectorIndex {
   readonly kind: 'vectorize' | 'fts'
@@ -60,12 +71,17 @@ export class VectorizeIndex implements VectorIndex {
   readonly profile: EmbedProfile
   /** the exact stage's budget (vec-score.ts; AI_VECTOR_EXACT_MS, 0 = approximate scores only) */
   private exactMs: number
-  constructor(vec: Vectorize, ai: AiBinding, db: D1Database, profile: EmbedProfile = readProfile(), exactMs = DEFAULT_EXACT_MS) {
+  /** set: query vectors come through qvec.ts (cache, daily cap, time budget) */
+  private qv?: QvecOpts
+  /** with qv: how the last query vector went (ok, cap, timeout, error); unset before the first search */
+  vectorState?: 'ok' | 'cap' | 'timeout' | 'error'
+  constructor(vec: Vectorize, ai: AiBinding, db: D1Database, profile: EmbedProfile = readProfile(), exactMs = DEFAULT_EXACT_MS, qv?: QvecOpts) {
     this.vec = vec
     this.ai = ai
     this.db = db
     this.profile = profile
     this.exactMs = exactMs
+    this.qv = qv
   }
 
   /** Ranked ids nearest to a query vector (EMBED_DIMS long), within the filters. */
@@ -90,6 +106,17 @@ export class VectorizeIndex implements VectorIndex {
   private vecs = new Map<string, Promise<number[]>>()
   private embed(query: string, usage?: Usage): Promise<number[]> {
     let p = this.vecs.get(query)
+    if (!p && this.qv) {
+      const qv = this.qv
+      p = queryVectorWithin({ env: qv.env, hostname: qv.hostname, profile: this.profile }, query, { max: qv.max, timeoutMs: qv.timeoutMs, waitUntil: qv.waitUntil }).then((r) => {
+        this.vectorState = r.state
+        if (!r.v) throw new Error(`query vector ${r.state}`)
+        if (usage && r.tokens) usage.embedTokens += r.tokens
+        return r.v
+      })
+      p.catch(() => this.vecs.delete(query))
+      this.vecs.set(query, p)
+    }
     if (!p) {
       p = embedQueries(this.ai, [query]).then(({ vectors, tokens }) => {
         if (usage) usage.embedTokens += tokens ?? estTokens(query)
@@ -187,14 +214,17 @@ export const vectorFloor = (env: AiBindings, p: EmbedProfile = readProfile()) =>
 /** The floor on Vectorize's approximate scores (the fallback): SEARCH_VECTOR_APPROX_MIN_SCORE when set, else the profile's. */
 export const vectorApproxFloor = (env: AiBindings, p: EmbedProfile = readProfile()) => numVar(env.SEARCH_VECTOR_APPROX_MIN_SCORE, p.approxFloor)
 
-export function getIndex(env: AiBindings, hostname = ''): VectorIndex {
+/** `capped`: query vectors through qvec.ts (edge cache, SEARCH_VECTOR_DAILY_MAX, QVEC_TIMEOUT_MS), for callers that answer
+ *  the public without a daily AI allowance of their own (the agent access). */
+export function getIndex(env: AiBindings, hostname = '', capped?: { waitUntil?(p: Promise<unknown>): void }): VectorIndex {
   const off = (env.AI_VECTOR || 'auto').trim().toLowerCase() === 'off'
   if (!off && env.VEC && env.AI && !isMockMode(env, hostname)) {
     // both floors from config: the approximate one is the exact one minus the profile's gap unless set on its own
     const p = readProfile()
     const floor = vectorFloor(env, p)
     const profile = { ...p, floor, approxFloor: vectorApproxFloor(env, { ...p, approxFloor: floor - (p.floor - p.approxFloor) }) }
-    return new VectorizeIndex(env.VEC, env.AI, env.DB, profile, numVar(env.AI_VECTOR_EXACT_MS, DEFAULT_EXACT_MS))
+    const qv: QvecOpts | undefined = capped ? { env, hostname, max: numVar(env.SEARCH_VECTOR_DAILY_MAX, QVEC_DAILY_MAX), timeoutMs: QVEC_TIMEOUT_MS, waitUntil: capped.waitUntil } : undefined
+    return new VectorizeIndex(env.VEC, env.AI, env.DB, profile, numVar(env.AI_VECTOR_EXACT_MS, DEFAULT_EXACT_MS), qv)
   }
   return new FtsIndex(env.DB)
 }

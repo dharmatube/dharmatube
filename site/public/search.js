@@ -153,7 +153,10 @@ if (box) {
   // a chip opens the answer in place (a plain link to /ask without the panel, or with a modifier key)
   box.addEventListener('click', (e) => {
     const chip = e.target.closest?.('.ask-chip[data-ask]')
-    if (!chip || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return
+    if (!chip || e.button) return
+    // counted (anonymous daily totals, beacon.js): a question asked, in place or on /ask in a new tab
+    window.dtStats?.track({ t: 'a', k: 'pq:search' })
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     if (!window.DTAnswer?.mount) return
     e.preventDefault()
     open(chip.dataset.ask, chip)
@@ -164,6 +167,20 @@ if (box) {
   // a question reads as a request for an answer; keywords (also a thin page: its first chip is drawn as the main offer,
   // app.css) wait for a tap: an answer is never spent without one
   if (mode === 'auto') afterPaint(() => open(q, null))
+  // the Ask chips shown: once a page view, when most of their row first comes into view (not for a question, which is
+  // answered at once)
+  const row = box.querySelector('.ask-row')
+  if (row && mode !== 'auto' && window.dtStats?.enabled && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((en) => en.isIntersecting)) return
+        io.disconnect()
+        window.dtStats.track({ t: 'a', k: 'ps:search' })
+      },
+      { threshold: 0.6 },
+    )
+    io.observe(row)
+  }
 }
 
 // ---------------------------------------------------------------- late semantic results ("More matches")

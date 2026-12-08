@@ -24,8 +24,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
 
-  // public/ is served before the Worker runs when a file matches (/app.css, /app.js …).
-  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // public/ is served before the Worker runs when a file matches (/app.css, /app.js …), except /llms.txt: the Worker
+  // sends it as it is while AGENT_ACCESS is off (src/ai/worker.ts, before the app), or with the agent access added while
+  // it is on (src/access/llms.ts).
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/llms.txt"] },
 
   "d1_databases": [
     {
@@ -110,6 +112,9 @@
 
     // Page data in KV (PAGE_DATA binding, src/lib/kv-swr.ts): "on" = heavy page data served from KV and refreshed behind the
     // response; "off" = every page reads D1 directly, as before (kill switch). "all" also keeps small entities (test aid).
+    // Uncached pages a minute for one named crawler, all its addresses together (lib/rate.ts botOf; default 20). 6 for the
+    // announcement (2026-12-07: ClaudeBot + GPTBot had D1 overloaded); raise to 20-30 once the launch traffic settles.
+    "RATE_BOT_PER_MIN": "6",
     "PAGE_DATA_KV": "on",
     // "1": page requests read D1 through a session, so the nearest read replica answers (ai/worker.ts forRequest).
     // Only after read replication is enabled on the database (dashboard: D1 > dharmatube > Settings > Enable Read
@@ -128,6 +133,11 @@
     // Who runs the site, as it should appear on /privacy and /terms ("Name, City, Country"; a person or a legal entity).
     // The operator supplies it; empty = no line about the operator is shown (nothing is made up in its place).
     "OPERATOR_IDENTITY": "THiNK UNIVERSE, New York, USA",
+    // The public source repository (src/lib/repo.ts), an https address. Set: a "Source" link in every page's footer, a
+    // paragraph on /about, a line on /agents, a Source line in /llms.txt and a Policy line in security.txt. Empty = the
+    // repository is not public and no page names it (every page is what it was without this var). A deployment that
+    // runs a changed copy of the code for others puts that copy's source here.
+    "REPO_URL": "",
 
     // AI provider (src/ai/provider.ts). auto: localhost -> mock; AI_API_KEY secret set -> OpenAI-compatible
     // (optional upgrade, e.g. DeepSeek); else the "ai" binding -> Workers AI; else 503 ai_unconfigured.
@@ -228,7 +238,9 @@
     // so this fence binds long before AI_LIMIT_AGENT_GLOBAL; one translated 1-hour talk is ~60k tokens.
     // Subtitle translations (POST /api/translate) spend from this budget too, unless AI_TRANSLATE_DAILY_TOKEN_BUDGET
     // (next) is set: then they spend only from that one and this one covers the curator, questions and titles.
-    "AI_DAILY_TOKEN_BUDGET": "1000000",
+    // 2026-12-07, public announcement: 10,000,000 (~$3.9/day at most, ~1,700 answers). Back to
+    // 1,000,000-3,000,000 once the launch traffic settles.
+    "AI_DAILY_TOKEN_BUDGET": "10000000",
     // Subtitle translation's own daily token fence (src/ai/guard.ts budgetFor; counter ai:<ET day>:translate:tokens, in
     // the daily digest). "" (as now) = no budget of its own: translations share AI_DAILY_TOKEN_BUDGET above with Q&A,
     // exactly the behaviour before this var existed (1M tokens ~ 16 one-hour talks a day if nothing else ran). Set a
@@ -265,7 +277,7 @@
     // embeddable, Shorts, language, essence, entities, series; vectors by the embedding job), every 5 minutes in the cron.
     // "1" = on. Anything else = off: the cron returns before any query or fetch. Also needs the secret
     //   npx wrangler secret put DHARMATUBE_YOUTUBE_API_KEY   (the same Google Cloud project as the pipeline machine's pull_videos.py)
-    "INGEST_ENABLED": "0",
+    "INGEST_ENABLED": "1",
     // YouTube Data API units per Pacific day (the quota's day), paced over the day. The project has 10,000 a day for
     // everything on that key: the pipeline machine's pull_videos.py --daily-cap plus this must stay under it (RUNBOOK#ingest). Reading
     // every channel at its interval needs ~3,900 a day on the 11-17 library, + ~20 for videos.list and rechecks; with
@@ -298,6 +310,44 @@
     // questions a day instead of 5. Counted on the account and on the network, both against the higher limit, so signing
     // out or a second account on the same network adds nothing (src/ai/guard.ts). "1" = the same as signed out.
     "AI_SIGNED_IN_FACTOR": "2",
+
+    // ---- Usage statistics (src/lib/behavior.ts; docs/RUNBOOK.md#usage-statistics) ----
+    // Anonymous daily totals of what real browsers do: page views, visitors and new visitors, countries, referring sites,
+    // devices, plays and watch time, clicks from search and name pages, the AI's entrances. Written by POST /api/b into
+    // the USERS database (migrations-users/0003_stats.sql), never into DB; read with POST /admin/stats. "on" (default);
+    // "off" = /api/b accepts and drops, and pages do not load public/beacon.js (the edge cache's key carries the switch).
+    // A beacon writes at most 14 rows of USERS (lib/behavior.ts MAX_ROWS_PER_BEACON); RATE_BEACON_PER_MIN (default 30)
+    // beacons a minute per visitor.
+    "BEHAVIOR_LOG": "on",
+
+    // ---- Passes and invitations (src/passes/; docs/RUNBOOK.md#passes) ----
+    // More AI answers a day for a signed-in person, free: a gift code, an organisation's code, or an invitation (a friend
+    // who joins through your link: both get 7 days). The tiers and every number of them are in src/passes/tiers.ts (one
+    // table). Needs the tables of migrations-users/0002_passes.sql. "1" on, "preview" = only for a browser that opened a
+    // page with ?pass_preview=1 (?pass_preview=0 ends it), anything else off (no pass applies, the pass routes answer 404;
+    // POST /admin/passes still works, so codes can be made first).
+    "PASSES_OPEN": "1",
+    // Tokens a day (input + output) for everyone on a pass together, separate from AI_DAILY_TOKEN_BUDGET: pass holders'
+    // answers count here only. When it is spent they have the free allowance for the rest of the ET day and are told so.
+    // Cost at most, ~90% input: 2.7M x $0.30 + 0.3M x $1.20 = ~$1.17/day (~$35/month) on DeepSeek V4.1 Flash; ~$2.18/day if
+    // every call fell back to qwen3.8-27b ($0.45 / $3.20). Web lookups inside those answers are capped by WEB_DAILY_CALLS
+    // as before. "0" = passes give nothing beyond the free allowance.
+    "PASS_DAILY_TOKEN_BUDGET": "3000000",
+
+    // ---- Agent access (src/access/; docs/RUNBOOK.md#agent-access) ----
+    // An MCP server at /mcp, the same 9 read-only tools as JSON at /api/v1/*, the /agents page and an agent section in
+    // /llms.txt. No model runs on our side (search by meaning shares /search's query vectors and SEARCH_VECTOR_DAILY_MAX).
+    // "1" = on. Anything else = off: /mcp, /api/v1/* and /agents answer 404 as they always did, /llms.txt is the file.
+    "AGENT_ACCESS": "1",
+    // Tool calls per IP (IPv6 per /64) per ET day and per minute, and for everyone together per ET day. Hosted clients
+    // (Claude, ChatGPT) call from a few shared addresses: their users share one IP's limits. Each call is one KV read and
+    // one KV write; a call answered from KV reads no D1. Over a limit: 429 with Retry-After.
+    "AGENT_LIMIT_IP_DAY": "3000",
+    "AGENT_LIMIT_IP_MINUTE": "20",
+    "AGENT_LIMIT_GLOBAL_DAY": "10000",
+    // New study plans (learning_path) built from D1 a day, everyone together: each is the /learn planner's reads (about
+    // ten bounded statements). Plans already made come from KV and do not count. "0" = no new plans.
+    "AGENT_PATHS_DAY": "200",
 
     // The Cloudflare account id, for the digest's request count with CF_ANALYTICS_TOKEN ("" = the digest shows no count).
     "CF_ACCOUNT_ID": ""

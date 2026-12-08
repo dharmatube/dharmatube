@@ -818,6 +818,18 @@ const PREVIEW = 'ai_preview'
     history.replaceState(history.state, '', u.pathname + u.search + u.hash)
   }
 }
+// Passes (src/passes/gate.ts) under PASSES_OPEN "preview": ?pass_preview=1 keeps the cookie pass_preview for 30 days, which
+// only replies that are never cached read (the pass routes, /api/me, the AI's limit replies); ?pass_preview=0 clears it.
+{
+  const u = new URL(location.href)
+  const v = u.searchParams.get('pass_preview')
+  if (v === '1' || v === '0') {
+    const secure = location.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = v === '1' ? `pass_preview=1; path=/; max-age=2592000; SameSite=Lax${secure}` : `pass_preview=; path=/; max-age=0; SameSite=Lax${secure}`
+    u.searchParams.delete('pass_preview')
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash)
+  }
+}
 const previewOn = document.cookie.split(/;\s*/).includes(`${PREVIEW}=1`)
 const gateOpen = (el) => el.dataset.aiGate === 'on' || (el.dataset.aiGate === 'preview' && previewOn)
 for (const el of document.querySelectorAll('[data-companion][data-ai-gate="preview"]')) el.hidden = !previewOn
@@ -869,6 +881,8 @@ if (fab && gateOpen(fab)) {
     } catch {
       /* the page's questions are missing: the sheet still has the field */
     }
+    // counted: the button opened, per kind of page (anonymous daily totals, beacon.js; nothing where it is off)
+    window.dtStats?.track({ t: 'a', k: `fo:${ctx.kind || 'page'}` })
     // a watch page with its companion on screen: the button calls the companion instead of a sheet
     if (ctx.kind === 'watch' && document.querySelector('[data-companion]:not([hidden])')) {
       document.dispatchEvent(new CustomEvent('dt:companion-call'))

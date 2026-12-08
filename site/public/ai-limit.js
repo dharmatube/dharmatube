@@ -9,8 +9,9 @@
 //            without storage keeps it in memory.
 //   card     limitCard(): one line (used up, more at {time} ({rel}) in the viewer's own time zone), then the closest
 //            videos in the library for the refused question (value first) with "See all results" (/search, no limit).
-//   counts   Nothing here prints a number of answers: the notice near the end of the day is "almost used up", not "N
-//            left".
+//   counts   The notice near the end of the day is "almost used up", not "N left". The ways on (passes, below) say
+//            plainly what each gives ("you both get 7 days of 20 answers a day"), and a pass's own limit its number.
+//   ways     waysOn(): under a person's own limit, while passes are shown (src/passes/): sign in, invite a friend, a code.
 //   videos   searchVideos(q): the first cards of GET /search?q= (the page "See all results" opens: edge-cached HTML,
 //            its data in KV for 10 minutes; no model call, nothing new for D1 to run).
 //   strings  LIMIT_S, the 8 UI languages (English is the source). All text goes in via textContent.
@@ -35,6 +36,23 @@ export const LIMIT_S = {
     ph_site: 'More AI answers at {time}',
     last: 'That was your last AI answer today. More at {time}.',
     nearly: 'Today’s AI answers are almost used up · more at {time}',
+    pass_used: 'You have used today’s {n} answers on your pass. More at {time} ({rel}).',
+    paused_used: 'Answers on passes are paused for today across the site, and today’s free answers are used too. More at {time} ({rel}).',
+    paused_note: 'Answers on passes are paused for today across the site; you have the free answers until {time}.',
+    state_pass: 'You have used today’s answers on your pass. More at {time}. Search still works.',
+    ph_pass: 'More answers at {time}',
+    w_signin: 'Sign in: {n} answers a day',
+    w_invite: 'Invite a friend: you both get {days} days of {n} answers a day',
+    w_copy: 'Copy link',
+    w_copied: 'Copied',
+    w_share: 'Share',
+    w_code: 'Have a code?',
+    w_use: 'Use',
+    w_ok: 'Done: {n} answers a day. Ask again.',
+    w_err_format: 'That doesn’t look like a code (DT-ABCD-EFGH).',
+    w_err_unknown: 'We couldn’t find that code.',
+    w_err_ended: 'This code can’t be used any more.',
+    w_err_retry: 'That didn’t work. Try again in a moment.',
   },
   zh: {
     used_ip: '今天的免费回答已用完，{time}（{rel}）恢复。',
@@ -47,6 +65,23 @@ export const LIMIT_S = {
     ph_site: '{time} 恢复 AI 回答',
     last: '这是你今天最后一次 AI 回答，{time} 恢复。',
     nearly: '今天的 AI 回答快用完了 · {time} 恢复',
+    pass_used: '今天卡上的 {n} 次回答已用完，{time}（{rel}）恢复。',
+    paused_used: '今天全站卡上的回答已经用完，今天的免费回答也用完了，{time}（{rel}）恢复。',
+    paused_note: '今天全站卡上的回答已经用完，{time} 之前你用的是免费回答。',
+    state_pass: '今天卡上的回答已用完，{time} 恢复。搜索照常可用。',
+    ph_pass: '{time} 恢复回答',
+    w_signin: '登录：每天 {n} 次回答',
+    w_invite: '邀请朋友：你们各得 {days} 天、每天 {n} 次回答',
+    w_copy: '复制链接',
+    w_copied: '已复制',
+    w_share: '分享',
+    w_code: '有兑换码？',
+    w_use: '兑换',
+    w_ok: '好了：每天 {n} 次回答。再问一次吧。',
+    w_err_format: '这不像兑换码（DT-ABCD-EFGH）。',
+    w_err_unknown: '没找到这个兑换码。',
+    w_err_ended: '这个兑换码已经不能用了。',
+    w_err_retry: '没成功，稍后再试。',
   },
   'zh-Hant': {
     used_ip: '今天的免費回答已用完，{time}（{rel}）恢復。',
@@ -59,6 +94,23 @@ export const LIMIT_S = {
     ph_site: '{time} 恢復 AI 回答',
     last: '這是你今天最後一次 AI 回答，{time} 恢復。',
     nearly: '今天的 AI 回答快用完了 · {time} 恢復',
+    pass_used: '今天卡上的 {n} 次回答已用完，{time}（{rel}）恢復。',
+    paused_used: '今天全站卡上的回答已經用完，今天的免費回答也用完了，{time}（{rel}）恢復。',
+    paused_note: '今天全站卡上的回答已經用完，{time} 之前你用的是免費回答。',
+    state_pass: '今天卡上的回答已用完，{time} 恢復。搜尋照常可用。',
+    ph_pass: '{time} 恢復回答',
+    w_signin: '登入：每天 {n} 次回答',
+    w_invite: '邀請朋友：你們各得 {days} 天、每天 {n} 次回答',
+    w_copy: '複製連結',
+    w_copied: '已複製',
+    w_share: '分享',
+    w_code: '有兌換碼？',
+    w_use: '兌換',
+    w_ok: '好了：每天 {n} 次回答。再問一次吧。',
+    w_err_format: '這不像兌換碼（DT-ABCD-EFGH）。',
+    w_err_unknown: '沒找到這個兌換碼。',
+    w_err_ended: '這個兌換碼已經不能用了。',
+    w_err_retry: '沒成功，稍後再試。',
   },
   ja: {
     used_ip: '本日の無料の回答を使い切りました。{time}（{rel}）に戻ります。',
@@ -71,6 +123,23 @@ export const LIMIT_S = {
     ph_site: '{time} に AI 回答が戻ります',
     last: '本日最後の AI 回答でした。{time} に戻ります。',
     nearly: '本日の AI 回答はもうすぐ上限です · {time} に戻ります',
+    pass_used: '本日のパスの {n} 回の回答を使い切りました。{time}（{rel}）に戻ります。',
+    paused_used: '本日はサイト全体でパスの回答が上限に達し、本日の無料の回答も使い切りました。{time}（{rel}）に戻ります。',
+    paused_note: '本日はサイト全体でパスの回答が上限に達しました。{time} までは無料の回答です。',
+    state_pass: '本日のパスの回答を使い切りました。{time} に戻ります。検索はそのまま使えます。',
+    ph_pass: '{time} に回答が戻ります',
+    w_signin: 'ログイン：1日 {n} 回の回答',
+    w_invite: '友人を招待：お二人とも {days} 日間、1日 {n} 回の回答',
+    w_copy: 'リンクをコピー',
+    w_copied: 'コピーしました',
+    w_share: '共有',
+    w_code: 'コードをお持ちですか？',
+    w_use: '使う',
+    w_ok: '完了：1日 {n} 回の回答。もう一度どうぞ。',
+    w_err_format: 'コードの形ではないようです（DT-ABCD-EFGH）。',
+    w_err_unknown: 'そのコードは見つかりませんでした。',
+    w_err_ended: 'このコードはもう使えません。',
+    w_err_retry: 'うまくいきませんでした。少ししてからお試しください。',
   },
   ko: {
     used_ip: '오늘 무료 답변을 모두 사용했습니다. {time}({rel})에 다시 쓸 수 있습니다.',
@@ -83,6 +152,23 @@ export const LIMIT_S = {
     ph_site: '{time}에 AI 답변이 다시 열립니다',
     last: '오늘의 마지막 AI 답변이었습니다. {time}에 다시 쓸 수 있습니다.',
     nearly: '오늘 AI 답변이 거의 다 찼습니다 · {time}에 다시 열립니다',
+    pass_used: '오늘 패스의 답변 {n}회를 모두 사용했습니다. {time}({rel})에 다시 쓸 수 있습니다.',
+    paused_used: '오늘은 사이트 전체에서 패스 답변이 모두 사용되었고, 오늘의 무료 답변도 모두 사용했습니다. {time}({rel})에 다시 쓸 수 있습니다.',
+    paused_note: '오늘은 사이트 전체에서 패스 답변이 모두 사용되어, {time}까지는 무료 답변을 이용합니다.',
+    state_pass: '오늘 패스의 답변을 모두 사용했습니다. {time}에 다시 쓸 수 있습니다. 검색은 계속 됩니다.',
+    ph_pass: '{time}에 답변이 다시 열립니다',
+    w_signin: '로그인: 하루 {n}회 답변',
+    w_invite: '친구 초대: 두 분 모두 {days}일 동안 하루 {n}회 답변',
+    w_copy: '링크 복사',
+    w_copied: '복사됨',
+    w_share: '공유',
+    w_code: '코드가 있으신가요?',
+    w_use: '사용',
+    w_ok: '완료: 하루 {n}회 답변. 다시 질문해 보세요.',
+    w_err_format: '코드 형식이 아닌 것 같습니다 (DT-ABCD-EFGH).',
+    w_err_unknown: '해당 코드를 찾지 못했습니다.',
+    w_err_ended: '이 코드는 더 이상 쓸 수 없습니다.',
+    w_err_retry: '잘 되지 않았습니다. 잠시 후 다시 시도해 주세요.',
   },
   vi: {
     used_ip: 'Bạn đã dùng hết lượt trả lời miễn phí hôm nay. Có lại lúc {time} ({rel}).',
@@ -95,6 +181,23 @@ export const LIMIT_S = {
     ph_site: 'Có lại lượt AI lúc {time}',
     last: 'Đó là câu trả lời AI cuối cùng của bạn hôm nay. Có lại lúc {time}.',
     nearly: 'Lượt trả lời AI hôm nay sắp hết · có lại lúc {time}',
+    pass_used: 'Bạn đã dùng hết {n} lượt trả lời theo thẻ hôm nay. Có lại lúc {time} ({rel}).',
+    paused_used: 'Hôm nay lượt trả lời theo thẻ đã hết trên toàn trang, và lượt miễn phí hôm nay cũng đã dùng hết. Có lại lúc {time} ({rel}).',
+    paused_note: 'Hôm nay lượt trả lời theo thẻ đã hết trên toàn trang; đến {time} bạn dùng lượt miễn phí.',
+    state_pass: 'Bạn đã dùng hết lượt trả lời theo thẻ hôm nay. Có lại lúc {time}. Tìm kiếm vẫn dùng được.',
+    ph_pass: 'Có lại lượt trả lời lúc {time}',
+    w_signin: 'Đăng nhập: {n} lượt trả lời mỗi ngày',
+    w_invite: 'Mời bạn bè: cả hai có {days} ngày, {n} lượt trả lời mỗi ngày',
+    w_copy: 'Sao chép liên kết',
+    w_copied: 'Đã sao chép',
+    w_share: 'Chia sẻ',
+    w_code: 'Bạn có mã?',
+    w_use: 'Dùng',
+    w_ok: 'Xong: {n} lượt trả lời mỗi ngày. Hãy hỏi lại.',
+    w_err_format: 'Có vẻ đây không phải là mã (DT-ABCD-EFGH).',
+    w_err_unknown: 'Không tìm thấy mã này.',
+    w_err_ended: 'Mã này không dùng được nữa.',
+    w_err_retry: 'Chưa được. Hãy thử lại sau giây lát.',
   },
   th: {
     used_ip: 'คุณใช้คำตอบฟรีของวันนี้หมดแล้ว ใช้ได้อีกครั้งเวลา {time} ({rel})',
@@ -107,6 +210,23 @@ export const LIMIT_S = {
     ph_site: 'คำตอบ AI กลับมาเวลา {time}',
     last: 'นี่คือคำตอบ AI ครั้งสุดท้ายของคุณวันนี้ ใช้ได้อีกครั้งเวลา {time}',
     nearly: 'คำตอบ AI ของวันนี้ใกล้หมดแล้ว · กลับมาเวลา {time}',
+    pass_used: 'คุณใช้คำตอบตามบัตร {n} ครั้งของวันนี้หมดแล้ว ใช้ได้อีกครั้งเวลา {time} ({rel})',
+    paused_used: 'วันนี้คำตอบตามบัตรหมดแล้วทั้งเว็บไซต์ และคำตอบฟรีของวันนี้ก็ใช้หมดแล้ว ใช้ได้อีกครั้งเวลา {time} ({rel})',
+    paused_note: 'วันนี้คำตอบตามบัตรหมดแล้วทั้งเว็บไซต์ จนถึงเวลา {time} คุณใช้คำตอบฟรี',
+    state_pass: 'คุณใช้คำตอบตามบัตรของวันนี้หมดแล้ว ใช้ได้อีกครั้งเวลา {time} การค้นหายังใช้ได้ตามปกติ',
+    ph_pass: 'คำตอบกลับมาเวลา {time}',
+    w_signin: 'เข้าสู่ระบบ: วันละ {n} คำตอบ',
+    w_invite: 'ชวนเพื่อน: ทั้งคู่ได้วันละ {n} คำตอบ เป็นเวลา {days} วัน',
+    w_copy: 'คัดลอกลิงก์',
+    w_copied: 'คัดลอกแล้ว',
+    w_share: 'แชร์',
+    w_code: 'มีรหัสไหม',
+    w_use: 'ใช้',
+    w_ok: 'เรียบร้อย: วันละ {n} คำตอบ ถามอีกครั้งได้เลย',
+    w_err_format: 'ดูไม่เหมือนรหัส (DT-ABCD-EFGH)',
+    w_err_unknown: 'ไม่พบรหัสนี้',
+    w_err_ended: 'รหัสนี้ใช้ไม่ได้แล้ว',
+    w_err_retry: 'ไม่สำเร็จ ลองอีกครั้งในอีกสักครู่',
   },
   es: {
     used_ip: 'Has usado las respuestas gratuitas de hoy. Más a las {time} ({rel}).',
@@ -119,6 +239,23 @@ export const LIMIT_S = {
     ph_site: 'Más respuestas de IA a las {time}',
     last: 'Esa fue tu última respuesta de IA de hoy. Más a las {time}.',
     nearly: 'Las respuestas de IA de hoy casi se han agotado · más a las {time}',
+    pass_used: 'Has usado las {n} respuestas de hoy de tu pase. Más a las {time} ({rel}).',
+    paused_used: 'Por hoy se han agotado en todo el sitio las respuestas de los pases, y también tus respuestas gratuitas de hoy. Más a las {time} ({rel}).',
+    paused_note: 'Por hoy se han agotado en todo el sitio las respuestas de los pases; hasta las {time} tienes las respuestas gratuitas.',
+    state_pass: 'Has usado las respuestas de hoy de tu pase. Más a las {time}. La búsqueda sigue funcionando.',
+    ph_pass: 'Más respuestas a las {time}',
+    w_signin: 'Inicia sesión: {n} respuestas al día',
+    w_invite: 'Invita a un amigo: los dos tenéis {days} días de {n} respuestas al día',
+    w_copy: 'Copiar enlace',
+    w_copied: 'Copiado',
+    w_share: 'Compartir',
+    w_code: '¿Tienes un código?',
+    w_use: 'Usar',
+    w_ok: 'Listo: {n} respuestas al día. Pregunta de nuevo.',
+    w_err_format: 'Eso no parece un código (DT-ABCD-EFGH).',
+    w_err_unknown: 'No encontramos ese código.',
+    w_err_ended: 'Este código ya no se puede usar.',
+    w_err_retry: 'No ha funcionado. Inténtalo de nuevo en un momento.',
   },
 }
 
@@ -136,7 +273,12 @@ export function lt(lang, k, vars) {
 /** The key of one of a limit's texts: which = "used" (the card's line), "state" (the header's Ask button) or "ph" (the
  *  ask box's placeholder); for everyone's limit or the person's own. */
 export function limitKey(lim, which) {
-  return !lim || lim.scope !== 'ip' ? `${which}_site` : `${which}_ip`
+  if (!lim || lim.scope !== 'ip') return `${which}_site`
+  // a pass's own limit (src/passes/): "today's answers on your pass"; its budget paused, the free allowance's words, but
+  // the card says why (paused_used)
+  if (lim.pass && !lim.pass.paused) return which === 'used' ? 'pass_used' : `${which}_pass`
+  if (lim.pass && lim.pass.paused && which === 'used') return 'paused_used'
+  return `${which}_ip`
 }
 
 /** {time, rel, date} for a reset instant in the viewer's own time zone ("12:00 AM", "in 9 hours", "December 1"). */
@@ -183,7 +325,9 @@ export function limitFromReply(status, data, bucket, now = Date.now()) {
     const limit = typeof data.limit === 'number' ? data.limit : null
     const resets_at = new Date(at).toISOString()
     if (data.scope === 'ip') {
-      const entry = { scope: 'ip', limit, resets_at, until: Math.min(at, now + IP_RECHECK_MS) }
+      // ways: the ways on the card offers (passes shown: sign in, invite, a code); pass: the limit is a pass's
+      const extra = { ...(passFacts(data.pass) ? { pass: passFacts(data.pass) } : {}), ...(wayFacts(data.ways) ? { ways: wayFacts(data.ways) } : {}) }
+      const entry = { scope: 'ip', limit, resets_at, until: Math.min(at, now + IP_RECHECK_MS), ...extra }
       return { key: bucket, entry }
     }
     const entry = { scope: 'site', limit: null, resets_at, until: Math.min(at, now + SITE_RECHECK_MS) }
@@ -193,11 +337,32 @@ export function limitFromReply(status, data, bucket, now = Date.now()) {
   if (status >= 200 && status < 300 && u && u.remaining === 0 && typeof u.limit === 'number' && u.limit > 0) {
     const at = Date.parse(u.resets_at)
     if (Number.isFinite(at) && at > now) {
-      const entry = { scope: 'ip', limit: u.limit, resets_at: new Date(at).toISOString(), until: Math.min(at, now + IP_RECHECK_MS) }
+      // the last answer of the day carries what the card will need: whose limit it is (a pass's) and the ways on
+      const pass = typeof u.tier === 'string' ? passFacts({ tier: u.tier, paused: u.paused === true }) : null
+      const ways = wayFacts(u.ways)
+      const entry = { scope: 'ip', limit: u.limit, resets_at: new Date(at).toISOString(), until: Math.min(at, now + IP_RECHECK_MS), ...(pass ? { pass } : {}), ...(ways ? { ways } : {}) }
       return { key: bucket, entry }
     }
   }
   return null
+}
+
+/** What a 429 says about a pass ({tier, via?, paused?}), checked, or null. */
+function passFacts(p) {
+  if (!p || typeof p !== 'object' || typeof p.tier !== 'string') return null
+  return { tier: p.tier.slice(0, 12), ...(typeof p.via === 'string' ? { via: p.via.slice(0, 80) } : {}), ...(p.paused === true ? { paused: true } : {}) }
+}
+/** What a 429 says about the ways on ({signed_in, daily: {signin, trial}, days}), checked, or null. */
+function wayFacts(w) {
+  if (!w || typeof w !== 'object') return null
+  const num = (v, d) => (typeof v === 'number' && v > 0 && v < 10000 ? v : d)
+  return { signed_in: w.signed_in === true, daily: { signin: num(w.daily?.signin, 10), trial: num(w.daily?.trial, 20) }, days: num(w.days, 7) }
+}
+
+/** Forget every remembered limit (a pass was just given: the next question asks the server again). */
+export function forgetLimits() {
+  writeStore({})
+  announce()
 }
 
 /** The limit that holds for this bucket now (its own, else the site-wide one), or null. */
@@ -398,9 +563,11 @@ export function limitCard(o) {
   const head = el('div', 'ai-limit__head')
   const badge = el('span', 'ai-limit__badge')
   badge.append(site ? pauseIcon() : clockIcon())
-  head.append(badge, el('p', 'ai-limit__text', lt(lang, limitKey(o, 'used'), resetWords(o.resets_at, lang))))
+  head.append(badge, el('p', 'ai-limit__text', lt(lang, limitKey(o, 'used'), { ...resetWords(o.resets_at, lang), n: o.limit ?? '' })))
   card.append(head)
   if (o.extra) card.append(el('p', 'ai-limit__extra', o.extra))
+  const ways = waysOn(o, lang, card)
+  if (ways) card.append(ways)
   if (o.search && q) {
     const lib = el('div', 'ai-limit__lib')
     const top = el('div', 'ai-limit__lib-head')
@@ -427,6 +594,134 @@ export function limitCard(o) {
     }
   }
   return card
+}
+
+// ---------------------------------------------------------------- the ways on (src/passes/, while passes are shown)
+// Under a person's own limit: sign in (signed out), invite a friend (both get a few days of more answers: copy the link or
+// the share sheet), or a code. A pass holder at the pass's limit sees the invitation and the code (not at the highest
+// tier); with the pass holders' budget paused for the day, nothing more can be had today, so no ways are offered.
+// Signed out, the invitation and the code go through signing in (the code is kept: /redeem/<code>, pass-page.js).
+
+const personIcon = () => icon(['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4.5 20a7.5 7.5 0 0 1 15 0'], 'ai-limit__way-i')
+const friendsIcon = () => icon(['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z', 'M2.5 20a6.5 6.5 0 0 1 13 0', 'M16 4.5a3.5 3.5 0 0 1 0 6.5', 'M18 14.2a6.5 6.5 0 0 1 3.5 5.8'], 'ai-limit__way-i')
+const keyIcon = () => icon(['M8.5 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M12 11.5h8.5', 'M17.5 11.5v3', 'M20.5 11.5v2'], 'ai-limit__way-i')
+
+/** Signed in: what the server said, or this browser's own note (account.js) when it signed in since. */
+function signedInNow(o) {
+  if (o.ways && o.ways.signed_in) return true
+  try {
+    return !!localStorage.getItem('dt:acct:v1')
+  } catch {
+    return false
+  }
+}
+const nextHref = () => {
+  const p = location.pathname
+  return /^\/[a-z][a-z0-9/_-]*$/i.test(p) ? `/account?next=${encodeURIComponent(p)}` : '/account'
+}
+
+export function waysOn(o, lang, card) {
+  if (o.scope !== 'ip' || (o.pass && o.pass.paused) || (!o.ways && !o.pass)) return null
+  const w = o.ways || { signed_in: true, daily: { trial: 20 }, days: 7 }
+  const signedIn = !!o.pass || signedInNow(o)
+  const box = el('div', 'ai-limit__ways')
+  const row = (iconEl, text, href) => {
+    const a = el(href ? 'a' : 'div', `ai-limit__way${href ? ' ai-limit__row' : ''}`)
+    if (href) a.href = href
+    a.append(iconEl, el('span', 'ai-limit__way-t', text))
+    if (href) a.append(chevIcon())
+    return a
+  }
+  if (!signedIn) {
+    box.append(row(personIcon(), lt(lang, 'w_signin', { n: w.daily.signin }), nextHref()))
+    box.append(row(friendsIcon(), lt(lang, 'w_invite', { days: w.days, n: w.daily.trial }), nextHref()))
+  } else {
+    // the invitation: its link is fetched now, so a tap can copy it at once (the clipboard wants the tap's own moment)
+    const inv = row(friendsIcon(), lt(lang, 'w_invite', { days: w.days, n: w.daily.trial }))
+    inv.classList.add('ai-limit__way--invite')
+    const acts = el('span', 'ai-limit__way-acts')
+    const copy = el('button', 'btn btn--small', lt(lang, 'w_copy'))
+    copy.type = 'button'
+    copy.disabled = true
+    const share = el('button', 'btn btn--small btn--quiet', lt(lang, 'w_share'))
+    share.type = 'button'
+    share.hidden = true
+    acts.append(copy, share)
+    inv.append(acts)
+    box.append(inv)
+    import('./passes.js')
+      .then(async (P) => {
+        const res = await P.fetchPass()
+        if (!res.ok || !res.data.invite) return inv.remove()
+        const url = res.data.invite.url
+        copy.disabled = false
+        share.hidden = !P.canShare()
+        copy.addEventListener('click', async () => {
+          if (await P.copyText(url)) {
+            copy.textContent = lt(lang, 'w_copied')
+            setTimeout(() => (copy.textContent = lt(lang, 'w_copy')), 2000)
+          }
+        })
+        share.addEventListener('click', () => P.shareLink(url, lt(lang, 'w_invite', { days: w.days, n: w.daily.trial })))
+      })
+      .catch(() => inv.remove())
+  }
+  // a code (not for the highest tier: nothing above it)
+  if (!(o.pass && o.pass.tier === 'org')) box.append(codeWay(o, lang, signedIn, card))
+  return box
+}
+
+function codeWay(o, lang, signedIn, card) {
+  const wrap = el('div', 'ai-limit__way ai-limit__way--code')
+  const open = el('button', 'ai-limit__row ai-limit__code-open')
+  open.type = 'button'
+  open.setAttribute('aria-expanded', 'false')
+  open.append(keyIcon(), el('span', 'ai-limit__way-t', lt(lang, 'w_code')), chevIcon())
+  const form = el('form', 'ai-limit__code')
+  form.hidden = true
+  form.noValidate = true
+  const input = el('input', 'input ai-limit__code-input')
+  Object.assign(input, { type: 'text', name: 'code', autocomplete: 'off', spellcheck: false, maxLength: 200, placeholder: 'DT-XXXX-XXXX' })
+  input.setAttribute('autocapitalize', 'characters')
+  input.setAttribute('aria-label', lt(lang, 'w_code'))
+  input.dir = 'ltr'
+  const use = el('button', 'btn btn--small btn--primary', lt(lang, 'w_use'))
+  use.type = 'submit'
+  form.append(input, use)
+  const status = el('p', 'ai-limit__way-status')
+  status.setAttribute('role', 'status')
+  open.addEventListener('click', () => {
+    const show = form.hidden
+    form.hidden = !show
+    open.setAttribute('aria-expanded', String(show))
+    if (show) input.focus()
+  })
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const P = await import('./passes.js')
+    const raw = input.value.trim()
+    if (!raw) return input.focus()
+    // signed out: the code's own page keeps it through signing in, then uses it
+    if (!signedIn) return location.assign(`/redeem/${encodeURIComponent(raw.replace(/\s+/g, ''))}`)
+    use.disabled = true
+    status.textContent = ''
+    const res = await P.redeem(raw)
+    use.disabled = false
+    if (!res.ok) {
+      const err = res.data && res.data.error
+      status.dataset.kind = 'error'
+      status.textContent = lt(lang, err === 'code_format' ? 'w_err_format' : err === 'code_unknown' ? 'w_err_unknown' : /^(code_ended|code_full|invite_)/.test(err || '') ? 'w_err_ended' : 'w_err_retry')
+      return
+    }
+    status.dataset.kind = 'ok'
+    status.textContent = lt(lang, 'w_ok', { n: res.data.daily || '' })
+    form.hidden = true
+    open.hidden = true
+    card.dataset.unlocked = ''
+    forgetLimits() // the next question goes to the server, which now counts the pass
+  })
+  wrap.append(open, form, status)
+  return wrap
 }
 
 /** The notice once 80% of today's answers are used ("almost used up · more at …") or after the last one ("That was

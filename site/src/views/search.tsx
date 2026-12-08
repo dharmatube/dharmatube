@@ -287,6 +287,8 @@ export const SearchPage = (p: V & SearchView) => {
   // two columns on wide screens only when there is something to put beside the results
   const side = p.page === 1 && !!(p.entity || p.channels.length > 0 || p.topics.length > 0)
   const anyFilter = hasFilter(p.mode) || !!p.type
+  // data-bh-*: which result was opened after a search, and its place in the whole list (public/beacon.js)
+  const offset = (p.page - 1) * p.limit
   return (
     <div class="search-page">
       <PageHead title={q ? <WithQ t={t} k="search.results_for" q={q} /> : t('search.title')} />
@@ -378,7 +380,7 @@ export const SearchPage = (p: V & SearchView) => {
                 (app.css order), so a phone sees the first talk on its first screen (finding F10); wider, the card is in the
                 side column and the two parts read as one list. */}
             {p.videos.length > 0 && (
-              <section class="sr-videos sr-videos--first" aria-labelledby="sr-videos-title">
+              <section class="sr-videos sr-videos--first" aria-labelledby="sr-videos-title" data-bh-src="search" data-bh-key={q} data-bh-offset={offset}>
                 {/* the results' heading, for the outline (the cards' titles are h3) */}
                 <h2 class="visually-hidden" id="sr-videos-title">
                   {t('search.videos')}
@@ -387,7 +389,7 @@ export const SearchPage = (p: V & SearchView) => {
               </section>
             )}
             {p.videos.length > FIRST_RESULTS && (
-              <div class="sr-videos sr-videos--rest">
+              <div class="sr-videos sr-videos--rest" data-bh-src="search" data-bh-key={q} data-bh-offset={offset + FIRST_RESULTS}>
                 <VideoGrid videos={p.videos.slice(FIRST_RESULTS)} lang={lang} t={t} i18n={i18n} list />
               </div>
             )}
@@ -427,7 +429,7 @@ export const SearchPage = (p: V & SearchView) => {
                   {t('search.more_matches')}
                 </h2>
                 <p class="section__lede">{t('search.more_matches_lede')}</p>
-                <div data-late-list></div>
+                <div data-late-list data-bh-src="search" data-bh-key={q} data-bh-offset={offset + p.videos.length}></div>
               </section>
             )}
             <div class="sr-pager">

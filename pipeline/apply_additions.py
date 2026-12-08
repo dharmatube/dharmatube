@@ -25,7 +25,7 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "pipeline"))
-from verify_channels import KIND_PTS, STATS, score  # noqa: E402  (offline: the STANDARD score, no network)
+from verify_channels import KIND_PTS, STATS, score  # noqa: E402  (offline: the working score, no network)
 
 GROUPS = ("sea", "zh", "tib", "jkv", "west", "cross")
 SEED_FIELDS = ("group", "name", "handle", "channel_id", "category", "language", "region", "tradition", "kind", "dharma", "why")

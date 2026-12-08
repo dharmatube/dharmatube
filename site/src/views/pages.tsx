@@ -320,7 +320,8 @@ export const ChannelPage = (p: V & { ch: Channel; videos: VideoCard[]; series: S
     ch.site_videos > 0 ? t('channel.videos', { n: compact(ch.site_videos, lang) }) : null,
   ].filter(Boolean)
   return (
-    <div class="channel-page">
+    // data-bh-*: which talk was opened from this page, and its place (public/beacon.js; lib/behavior.ts)
+    <div class="channel-page" data-bh-src="entity" data-bh-key={`channel:${ch.channel_id}`} data-bh-offset={(p.page - 1) * p.limit}>
       <div class="channel-head">
         <Avatar name={ch.name} src={ch.api_thumbnail} size={96} />
         <div class="channel-head__body">
@@ -484,7 +485,7 @@ export const EntityPage = (
   const coTypes = isTeacher ? ['text', 'topic', 'practice'] : e.type === 'text' ? ['teacher', 'topic', 'practice'] : ['text', 'teacher', 'topic', 'practice']
   const shown = groups.reduce((a, g) => a + g.total, 0)
   return (
-    <div class="hero-page" data-type={e.type}>
+    <div class="hero-page" data-type={e.type} data-bh-src="entity" data-bh-key={`${e.type}:${e.slug}`} data-bh-offset={(p.page - 1) * p.limit}>
       <header class="hero">
         <p class="hero__kind">
           <a href={e.type === 'practice' ? '/topics#practices' : `/${e.type === 'teacher' ? 'teachers' : e.type === 'text' ? 'texts' : 'topics'}`}>{t(`entity.${e.type}`)}</a>
@@ -905,7 +906,7 @@ export const SeriesPage = (p: V & { s: Series; videos: VideoCard[]; page: number
   const { t, lang, i18n, s } = p
   const start = p.videos[0]
   return (
-    <div class="series-page">
+    <div class="series-page" data-bh-src="entity" data-bh-key={`series:${s.series_id}`} data-bh-offset={(p.page - 1) * p.limit}>
       <PageHead
         kicker={
           <a href={channelHref(s.channel_handle, s.channel_id)} lang={s.orig_lang ?? undefined}>
@@ -988,7 +989,7 @@ const SeriesNav = ({ series, lang, t, i18n }: V & { series: WatchSeries }) => {
 const TermsInVideo = ({ terms, lang, t }: { terms: Entity[]; lang: Lang; t: T }) => {
   if (!terms.length) return null
   return (
-    <section class="terms" aria-labelledby="terms-title">
+    <section class="terms" aria-labelledby="terms-title" data-bh-src="chip">
       <h2 class="module-title" id="terms-title">
         {t('video.terms')}
       </h2>
@@ -1016,7 +1017,7 @@ const OtherTraditions = ({ others, lang, t, i18n }: V & { others: WatchOthers })
   const n = nameOf(others.e, lang)
   const base = entityHref(others.e)
   return (
-    <section class="others" aria-labelledby="others-title">
+    <section class="others" aria-labelledby="others-title" data-bh-src="related">
       <h2 class="module-title" id="others-title">
         {t(others.e.type === 'text' ? 'video.others_text' : 'video.others_topic', { name: n.text })}
       </h2>
@@ -1092,7 +1093,11 @@ export const WatchPage = (p: V & { v: VideoFull; entities: Entity[]; related: Vi
   const x = titleInfo(v, lang, i18n)
   // kids: made for kids on YouTube (videos.made_for_kids = 1). The page then records nothing about the viewer: no history
   // entry, no For You signal, no watch time (YouTube API Services policies III.E.4.j). watch.js reads it.
-  const data = { id: v.video_id, channel_id: v.channel_id, entities: p.entities.map((e) => e.slug), sub_langs: subLangs, orig, lang, kids: v.made_for_kids === 1, upcoming: v.live_status === 'upcoming' }
+  // track: not made for kids. The library keeps 1 for the videos YouTube marks made for kids (the 11-27 full refresh and
+  // the daily ingest both write it) and leaves the rest null or 0, as `kids` above already reads it: only a video that is
+  // not marked sends anonymous usage
+  // statistics (public/beacon.js; lib/behavior.ts). A made-for-kids video's page sends nothing at all.
+  const data = { id: v.video_id, channel_id: v.channel_id, entities: p.entities.map((e) => e.slug), sub_langs: subLangs, orig, lang, kids: v.made_for_kids === 1, track: v.made_for_kids !== 1, live: v.live_status === 'live', upcoming: v.live_status === 'upcoming' }
   const ch = channelHref(v.channel_handle, v.channel_id)
   const yt = `https://www.youtube.com/watch?v=${v.video_id}`
   const people = p.entities.filter((e) => e.type === 'teacher' || e.type === 'text')
@@ -1262,7 +1267,8 @@ export const WatchPage = (p: V & { v: VideoFull; entities: Entity[]; related: Vi
             {v.tradition && <a href={`/tradition/${v.tradition}`}>{t(`tradition.${v.tradition}`)}</a>}
           </p>
           {people.length > 0 && (
-            <div class="watch__entities" aria-label={t('video.entities')}>
+            // data-bh-src chip: a name opened from this talk's page (public/beacon.js reads the name from the link)
+            <div class="watch__entities" aria-label={t('video.entities')} data-bh-src="chip">
               <EntityChips entities={people} lang={lang} t={t} />
             </div>
           )}
@@ -1301,7 +1307,8 @@ export const WatchPage = (p: V & { v: VideoFull; entities: Entity[]; related: Vi
         {p.others && p.others.groups.length > 0 && <OtherTraditions others={p.others} lang={lang} t={t} i18n={i18n} />}
       </div>
 
-      <aside class="watch__side">
+      {/* data-bh-src related: which related talk was opened from this one (public/beacon.js; the page's own video is the key) */}
+      <aside class="watch__side" data-bh-src="related">
         {p.related.length > 0 && (
           <Section title={t('video.related')}>
             {/* beside the player on wide screens: the first row at once, after the poster (the page's main picture) */}
@@ -1384,10 +1391,6 @@ export const LocalPage = (p: V & { kind: 'foryou' | 'later' | 'history'; account
 
 // ------------------------------------------------------------------ about / 404
 
-const CREDIT_LINKS = {
-  hackertube: 'https://hackertube.org',
-}
-
 /** Put JSX (links) where a translated string has {name} placeholders; unknown names stay as text. */
 const rich = (s: string, parts: Record<string, Child>): Child[] =>
   s.split(/(\{[a-z_]+\})/).map((seg) => {
@@ -1401,14 +1404,46 @@ const ExtLink = ({ href, children }: { href: string; children?: Child }) => (
   </a>
 )
 
-export const AboutPage = (p: V & { meta: Record<string, string>; accounts?: boolean }) => {
+export const AboutPage = (p: V & { meta: Record<string, string>; accounts?: boolean; agents?: boolean; repo?: string }) => {
   const { t, lang, meta } = p
   return (
     <div class="about">
       <PageHead title={t('about.title')} />
       <div class="prose">
         <p class="about__words">{t(claimKey('about.words'))}</p>
-        <p>{t('about.what')}</p>
+        <h2>{t('about.why.h')}</h2>
+        <p>{t('about.why.p1')}</p>
+        <p>{t('about.why.p2')}</p>
+        <h2>{t('about.help.h')}</h2>
+        <ul>
+          <li>{t('about.help.read')}</li>
+          <li>{t('about.help.plan')}</li>
+          <li>{t('about.help.ask')}</li>
+          <li>{t('about.help.subs')}</li>
+        </ul>
+        <h2>{t('about.next.h')}</h2>
+        <p>{t('about.next.p1')}</p>
+        <p>{t('about.next.p2')}</p>
+        {p.repo && (
+          <>
+            <h2>{t('about.open.h')}</h2>
+            <p>
+              {rich(t('about.open.p'), {
+                a: (
+                  <a href={p.repo} rel="noopener">
+                    {t('about.open.link')}
+                  </a>
+                ),
+              })}
+            </p>
+          </>
+        )}
+        {p.agents && (
+          <>
+            <h2>{t('about.agents.h')}</h2>
+            <p>{rich(t('about.agents.p'), { a: <a href="/agents">{t('about.agents.link')}</a> })}</p>
+          </>
+        )}
         <h2>{t('about.channels.h')}</h2>
         <p>{t('about.channels.p')}</p>
         <h2>{t('about.essence.h')}</h2>
@@ -1422,8 +1457,6 @@ export const AboutPage = (p: V & { meta: Record<string, string>; accounts?: bool
         <h2>{t('about.video.h')}</h2>
         <p>{t('about.video.p')}</p>
         <p>{t(p.accounts ? 'about.local_account' : 'about.local')}</p>
-        <h2>{t('about.credits.h')}</h2>
-        <p>{rich(t('about.credits.p'), { hackertube: <ExtLink href={CREDIT_LINKS.hackertube}>HackerTube</ExtLink> })}</p>
         <p>{t('footer.disclaimer')}</p>
         <p class="legal-links">
           <a href="/privacy">{t('nav.privacy')}</a>
@@ -1468,9 +1501,21 @@ const LEGAL_LINKS = {
 }
 
 /** How to reach the operator: var CONTACT_EMAIL (wrangler.jsonc). Unset, the pages say an address is coming. */
-type LegalProps = V & { contact?: string; operator?: string; accounts?: boolean }
+type LegalProps = V & { contact?: string; operator?: string; accounts?: boolean; passes?: boolean; agents?: boolean; stats?: boolean }
+/** The legal pages' date while the agent access is on (they then have a section on it). */
+export const LEGAL_UPDATED_AGENTS = '2026-12-08'
+/** The privacy page's date once passes are on (PASSES_OPEN not off): it then describes passes and invitations. */
+export const LEGAL_UPDATED_PASSES = '2026-12-07'
 /** The legal pages' date with accounts open (they then describe accounts: what is stored, how long, deletion). */
 export const LEGAL_UPDATED_ACCOUNTS = '2026-12-04'
+/** The privacy page's date while the usage statistics are on (BEHAVIOR_LOG): it then has a section on them. */
+export const LEGAL_UPDATED_STATS = '2026-12-08'
+/** The date the privacy page shows: the latest of the dates of the sections it has. */
+export const privacyUpdated = (o: { accounts?: boolean; passes?: boolean; agents?: boolean; stats?: boolean }) =>
+  [LEGAL_UPDATED, o.accounts && LEGAL_UPDATED_ACCOUNTS, o.accounts && o.passes && LEGAL_UPDATED_PASSES, o.agents && LEGAL_UPDATED_AGENTS, o.stats && LEGAL_UPDATED_STATS]
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1)!
 /** A legal string's accounts wording (key + "_account") while accounts are open, else the key itself. */
 const acct = (key: string, on?: boolean) => (on ? `${key}_account` : key)
 /** "DharmaTube is run by …", only when the owner has set OPERATOR_IDENTITY (nothing is made up in its place). */
@@ -1485,7 +1530,8 @@ const LegalSection = ({ title, children }: { title: string; children?: Child }) 
   </section>
 )
 
-export const PrivacyPage = ({ t, contact, operator, accounts }: LegalProps) => {
+export const PrivacyPage = ({ t, contact, operator, accounts, passes, agents, stats }: LegalProps) => {
+  const withPasses = !!(accounts && passes)
   const links = {
     contact: contactLink(t, contact),
     yt_terms: <ExtLink href={LEGAL_LINKS.ytTerms}>{t('privacy.yt.terms')}</ExtLink>,
@@ -1495,7 +1541,7 @@ export const PrivacyPage = ({ t, contact, operator, accounts }: LegalProps) => {
   }
   return (
     <div class="legal">
-      <PageHead title={t('privacy.title')} meta={t('legal.updated', { date: accounts ? LEGAL_UPDATED_ACCOUNTS : LEGAL_UPDATED })} />
+      <PageHead title={t('privacy.title')} meta={t('legal.updated', { date: privacyUpdated({ accounts, passes, agents, stats }) })} />
       <div class="prose">
         <LegalSection title={t('privacy.what.h')}>
           <p>{t('privacy.what.p')}</p>
@@ -1519,6 +1565,16 @@ export const PrivacyPage = ({ t, contact, operator, accounts }: LegalProps) => {
             <p>{t('privacy.account.p5')}</p>
           </LegalSection>
         )}
+        {/* passes and invitations (src/passes/): what is kept, for how long, and what an organisation can know */}
+        {withPasses && (
+          <LegalSection title={t('privacy.pass.h')}>
+            <p>{t('privacy.pass.p1')}</p>
+            <p>{t('privacy.pass.p2')}</p>
+            <p>{t('privacy.pass.p3')}</p>
+            <p>{t('privacy.pass.p4')}</p>
+            <p>{t('privacy.pass.p5')}</p>
+          </LegalSection>
+        )}
         <LegalSection title={t('privacy.cookies.h')}>
           <p>{t(acct('privacy.cookies.p', accounts))}</p>
         </LegalSection>
@@ -1529,9 +1585,23 @@ export const PrivacyPage = ({ t, contact, operator, accounts }: LegalProps) => {
         <LegalSection title={t('privacy.learn.h')}>
           <p>{t('privacy.learn.p')}</p>
         </LegalSection>
+        {/* the anonymous usage statistics (lib/behavior.ts, public/beacon.js): what is counted, what is kept, for how long */}
+        {stats && (
+          <LegalSection title={t('privacy.stats.h')}>
+            <p>{t('privacy.stats.p1')}</p>
+            <p>{t('privacy.stats.p2')}</p>
+            <p>{t('privacy.stats.p3')}</p>
+            <p>{t('privacy.stats.p4')}</p>
+          </LegalSection>
+        )}
         <LegalSection title={t('privacy.limits.h')}>
           <p>{rich(t(acct('privacy.limits.p', accounts)), links)}</p>
         </LegalSection>
+        {agents && (
+          <LegalSection title={t('privacy.agents.h')}>
+            <p>{t('privacy.agents.p')}</p>
+          </LegalSection>
+        )}
         <LegalSection title={t('privacy.host.h')}>
           <p>{rich(t('privacy.host.p'), links)}</p>
         </LegalSection>
@@ -1545,7 +1615,7 @@ export const PrivacyPage = ({ t, contact, operator, accounts }: LegalProps) => {
           <p>{t('privacy.kids.p')}</p>
         </LegalSection>
         <LegalSection title={t('privacy.none.h')}>
-          <p>{t('privacy.none.p')}</p>
+          <p>{t(stats ? 'privacy.none.p_stats' : 'privacy.none.p')}</p>
         </LegalSection>
         <LegalSection title={t('privacy.clear.h')}>
           <p>{t(acct('privacy.clear.p', accounts))}</p>
@@ -1566,7 +1636,7 @@ export const PrivacyPage = ({ t, contact, operator, accounts }: LegalProps) => {
   )
 }
 
-export const TermsPage = ({ t, contact, operator, accounts }: LegalProps) => {
+export const TermsPage = ({ t, contact, operator, accounts, agents }: LegalProps) => {
   const links = {
     contact: contactLink(t, contact),
     yt_terms: <ExtLink href={LEGAL_LINKS.ytTerms}>{t('privacy.yt.terms')}</ExtLink>,
@@ -1574,7 +1644,7 @@ export const TermsPage = ({ t, contact, operator, accounts }: LegalProps) => {
   }
   return (
     <div class="legal">
-      <PageHead title={t('terms.title')} meta={t('legal.updated', { date: accounts ? LEGAL_UPDATED_ACCOUNTS : LEGAL_UPDATED })} />
+      <PageHead title={t('terms.title')} meta={t('legal.updated', { date: agents ? LEGAL_UPDATED_AGENTS : accounts ? LEGAL_UPDATED_ACCOUNTS : LEGAL_UPDATED })} />
       <div class="prose">
         <p>{rich(t('terms.intro'), links)}</p>
         <OperatorLine t={t} operator={operator} />
@@ -1598,6 +1668,11 @@ export const TermsPage = ({ t, contact, operator, accounts }: LegalProps) => {
         <LegalSection title={t('terms.ai.h')}>
           <p>{t('terms.ai.p')}</p>
         </LegalSection>
+        {agents && (
+          <LegalSection title={t('terms.agents.h')}>
+            <p>{t('terms.agents.p')}</p>
+          </LegalSection>
+        )}
         {accounts && (
           <LegalSection title={t('terms.account.h')}>
             <p>{t('terms.account.p')}</p>

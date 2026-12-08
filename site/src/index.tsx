@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { getCookie } from 'hono/cookie'
 import type { AppEnv } from './env'
 import * as q from './lib/db'
-import { ctKey, isVideoType, scanPlan, typeFromContent, VIDEO_TYPES, type VideoType } from './lib/ctype'
+import { ctKey, isVideoType, scanPlan, spokenScanPlan, typeFromContent, VIDEO_TYPES, type VideoType } from './lib/ctype'
 import { CHANNEL_MAX_PAGE, foldSpoken, isSchool, LANG_RE, MAX_PAGE, previewText, SCHOOLS, SPOKEN_SAME, spokenName, thumb, thumbHi, thumbSet, THUMB_SIZES, type ThumbSizes, VIDEO_ID_RE, withoutLinkSentences } from './lib/format'
 import { canonicalPath, channelParamOf, EDGE_KEY_V, edgeKey, noindexPage, pageBeyond, pageOf, schoolOf, searchModeOf, searchQueryOf, SERIES_MAX_PAGE, SPOKEN_RE, spokenOf, traditionOf, typeOf } from './lib/params'
 import { etDay, uiGroup } from './lib/home-mix'
@@ -15,7 +15,7 @@ import { guardD1, siteUnitsPerMin } from './lib/guard'
 import { httpsOnly } from './lib/https'
 import { publicOrigin } from './lib/origin'
 import { trailingSlash } from './lib/paths'
-import { overRate, RATE_PERIOD_S, rateClasses, type RateClass } from './lib/rate'
+import { botOver, overRate, RATE_PERIOD_S, rateClasses, type RateClass } from './lib/rate'
 import { canonicalUrl, channelLd, channelShareImage, entityLd, homeLd, videoLd, breadcrumbLd, videoShareImage } from './lib/seo'
 import { robotsTxt } from './lib/robots'
 import { toHant } from './lib/zh-hant'
@@ -25,7 +25,11 @@ import { langMiddleware } from './middleware/lang'
 import { aiRouter } from './ai/router'
 import { channelAsks, companionGate, floatGate, gateTag, homeAsks, nameAsks, traditionAsks, videoQuestions } from './ai/entry'
 import { accountRouter } from './account/router'
+import { passesRouter } from './passes/router'
+import { passesGate } from './passes/gate'
 import { learnRouter } from './learn/router'
+import { accessRouter } from './access/router'
+import { accessOn, isAgentPath } from './access/switch'
 import { accountsOpen } from './account/session'
 import { FOLLOW_KEY } from './account/sync'
 import { subsStateRoute } from './ai/subs'
@@ -72,6 +76,9 @@ import {
   WatchPage,
 } from './views/pages'
 import { claimKey } from './lib/claims'
+import { beaconRoute, statsRoute } from './lib/stats-routes'
+import { pageKindOf, statsOn } from './lib/behavior'
+import { repoUrl } from './lib/repo'
 
 const app = new Hono<AppEnv>()
 
@@ -155,7 +162,10 @@ app.use(
     // (lib/params.ts edgeKey: built with the same functions the routes read their parameters with)
     // accounts open or not changes what every page shows (the account button and /account.js): a copy made under the
     // other switch is never served (lib/params edgeKey: the key is unchanged while accounts are closed)
-    key: (c, url) => edgeKey(url, { lang: c.get('lang'), rail: getCookie(c, 'rail') === 'mini' ? 'mini' : 'full', v: ASSET_VERSION, accounts: accountsOpen(c.env), ai: gateTag(c.env) }),
+    // the statistics' switch too (BEHAVIOR_LOG: a page made with the beacon is never served without it, nor the reverse).
+    // REPO_URL is left out on purpose: its footer link appears as each kept copy is rendered again (5 minutes, video
+    // pages 6 hours), instead of every page missing the cache at once on the day it is set
+    key: (c, url) => edgeKey(url, { lang: c.get('lang'), rail: getCookie(c, 'rail') === 'mini' ? 'mini' : 'full', v: ASSET_VERSION, accounts: accountsOpen(c.env), ai: gateTag(c.env), stats: statsOn(c.env) }),
     // The key's version is the page output's (views/layout ASSET_VERSION, bumped only with a front-end change: a deploy
     // of queries or data keeps every stored page). After a bump, a page not yet rendered under the new version is
     // answered from its copy under the previous one (UPDATING) and rendered again behind, one render per page per data
@@ -178,13 +188,21 @@ app.use(
   }),
 )
 
+/** /mcp and /api/v1/* while AGENT_ACCESS is on: the access router (src/access/) applies its own limits and site guard.
+ *  Off, they are ordinary addresses (404) and go through the limits below like any other. */
+const agentRoute = (env: { AGENT_ACCESS?: string }, path: string) => accessOn(env) && isAgentPath(path)
+
 // ------------------------------------------------------------------ per-visitor limits (lib/rate.ts)
 // Only what the edge cache could not answer reaches this: a cached page never counts. The edge cache's own re-render
 // behind a response (refreshing) is not a visitor's request and is not counted.
 app.use('*', async (c, next) => {
   if (refreshing.has(c.req.raw)) return next()
   const url = new URL(c.req.url)
-  const over = await overRate(c.env.RATE, c.env, c.req.header('cf-connecting-ip') ?? '', rateClasses(c.req.method, url.pathname, url.searchParams))
+  // the agent access counts its own calls (access/limits.ts: hosted agents share a few addresses) while it is on
+  if (agentRoute(c.env, url.pathname)) return next()
+  const classes = rateClasses(c.req.method, url.pathname, url.searchParams)
+  if (classes.length && (await botOver(c.env.RL, c.env, c.req.header('user-agent')))) return rateLimited(c, 'pages')
+  const over = await overRate(c.env.RATE, c.env, c.req.header('cf-connecting-ip') ?? '', classes, c.req.header('user-agent'))
   return over ? rateLimited(c, over) : next()
 })
 
@@ -194,6 +212,8 @@ app.use('*', async (c, next) => {
 // the edge's kept copy). A page served from KV spends nothing.
 app.use('*', async (c, next) => {
   const url = new URL(c.req.url)
+  // the agent access guards each tool call by what it reads (access/router.tsx TOOL_CLASS) while it is on
+  if (agentRoute(c.env, url.pathname)) return next()
   const cls = rateClasses(c.req.method, url.pathname, url.searchParams)[0]
   if (!cls) return next()
   const g = guardD1(c.env.DB, { rate: c.env.RATE, unitsPerMin: siteUnitsPerMin(c.env.SITE_D1_UNITS_PER_MIN), cls })
@@ -252,13 +272,18 @@ function pageData<T>(c: C, key: string, o: SwrOpts<T>, load: () => Promise<T>): 
 /** Lists (tradition, school, content type, spoken language, series): the data changes only when the library is
  *  re-exported, so a stored copy is served as it is for an hour and kept two days. */
 const LIST_KV = { freshS: 3600, keepS: 2 * 86400 }
+/** A list narrowed by a filter robots.txt keeps crawlers out of (?type=, ?tradition= on a language): served as it is for
+ *  a day, kept three. Crawlers that ignore robots.txt walk every filter and page of them; each is a bounded read of its
+ *  own (lib/db scanCandSql), and once a day is often enough for a view nobody links to from outside. */
+const FILTERED_KV = { freshS: 86400, keepS: 3 * 86400 }
 /** Entities with more videos than this keep their page data in KV. An entity page reads a window of up to 5,000 of its
  *  videos three times over (spoken languages, co-entities, best per tradition); spread over the whole videos table,
  *  those reads are what made FashionTube's D1 refuse work (a large entity cold: 0.35-0.55 s of D1). Small ones read a
  *  few hundred rows and stay uncached. */
 const ENTITY_KV_MIN = 100
-/** Stored entity data is served as it is for 6 hours, kept two days; the largest share one refresh slot every 20 s. */
-const ENTITY_KV = { freshS: 6 * 3600, keepS: 2 * 86400 }
+/** Stored entity data is served as it is for a day (it changes only with an export or the daily ingest; was 6 hours
+ *  until 12-08), kept three days; the largest share one refresh slot every 20 s. */
+const ENTITY_KV = { freshS: 86400, keepS: 3 * 86400 }
 const ENTITY_HEAVY_MIN = 1000
 const ENTITY_REFRESH_EVERY_S = 20
 const entityKv = (count: number) => ({
@@ -296,7 +321,9 @@ async function layoutPage(c: C, props: Omit<LayoutProps, 'lang' | 'dir' | 't'>, 
   const here = CACHEABLE.test(url.pathname) ? canonicalPath(url.pathname + url.search) : url.pathname + url.search
   // search results, answers, the visitor's own pages and filtered views say noindex (lib/params noindexPage, finding F7)
   const noindex = props.noindex ?? noindexPage(url.pathname, url.searchParams)
-  const el = <Layout lang={c.get('lang')} dir={c.get('dir')} t={c.get('t')} askFloat={floatGate(c.env)} fixture={fixture} brand={b} railCollapsed={railCollapsed} here={here} origin={publicOrigin(c.env, url)} accounts={accountsOpen(c.env)} {...props} noindex={noindex} />
+  // the usage statistics' beacon and the kind of page it counts (lib/behavior.ts), while BEHAVIOR_LOG is on
+  const stats = statsOn(c.env) ? pageKindOf(props.page, url.pathname) : undefined
+  const el = <Layout lang={c.get('lang')} dir={c.get('dir')} t={c.get('t')} askFloat={floatGate(c.env)} fixture={fixture} brand={b} railCollapsed={railCollapsed} here={here} origin={publicOrigin(c.env, url)} accounts={accountsOpen(c.env)} agents={accessOn(c.env)} repo={repoUrl(c.env)} stats={stats} {...props} noindex={noindex} />
   c.header('Content-Security-Policy', CSP)
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin')
@@ -427,6 +454,21 @@ async function otherTraditions(c: C, e: q.Entity, own: string): Promise<q.Tradit
   if (e.count <= q.PICK_FULL || kvMode(c) === 'off') return pick({ except: own })
   const key = `others:${e.type}:${e.slug}:${(await q.meta(db)).exported_at ?? ''}`
   return pageData(c, key, { ...OTHERS_KV, spacing: { name: 'others-fill', everyS: OTHERS_FILL_EVERY_S }, standIn: () => pick({ except: own }) }, () => pick({ cap: OTHERS_DEEP_CAP }))
+}
+
+// The watch page's related videos (lib/db related): each large entity's candidate list (its best 201 unrestricted videos,
+// the same for every video of it) is kept a day, so a watch page reads its few small entities and its channel only. On
+// live that read ran 248k times a day, about three per watch page (12-08). One write per list a day: a list is written
+// when a page found none (as lib/kv-swr does on a miss), and not refreshed behind (a day-old list is read again).
+const RELATED_KV_S = 86400
+function relatedLists(c: C): q.RelatedLists | undefined {
+  if (kvMode(c) === 'off') return undefined
+  const kv = c.env.PAGE_DATA!
+  const key = (type: string, slug: string) => `${PAGE_DATA_V}:rel:${type}:${slug}`
+  return {
+    get: async (type, slug) => ((await kv.get(key(type, slug), 'json').catch(() => null)) as { v?: q.RelatedRow[] } | null)?.v ?? null,
+    put: (type, slug, rows) => c.executionCtx.waitUntil(swrPut(kv, key(type, slug), rows, RELATED_KV_S)),
+  }
 }
 
 // ------------------------------------------------------------------ meta descriptions (finding F6: one generic sentence on most pages)
@@ -713,7 +755,7 @@ async function schoolPage(c: C, slug: string) {
   const [stats, counts] = await Promise.all([taxStats(c), type ? typeCounts(c) : Promise.resolve(null)])
   // the school's own size is its channels' exported videos (channels.site_videos): the same number its chip shows
   const scan = type ? planFor(counts, type, stats.school[slug]?.videos) : undefined
-  const { videos, channels } = await pageData(c, ctKey(`tax:school:${slug}:${view}:${page}`, type), LIST_KV, async () => {
+  const { videos, channels } = await pageData(c, ctKey(`tax:school:${slug}:${view}:${page}`, type), type ? FILTERED_KV : LIST_KV, async () => {
     const [videos, channels] = await Promise.all([
       view === 'videos' ? q.ranked(db, { school: slug, contentType: type, scan, limit, offset: (page - 1) * limit, perChannel: 3 }) : Promise.resolve([] as q.VideoCard[]),
       view === 'channels' ? q.channelsOf(db, 'school', slug, limit, (page - 1) * limit) : Promise.resolve([] as q.Channel[]),
@@ -804,7 +846,7 @@ app.get('/v/:id', async (c) => {
   const lang = c.get('lang')
   const [entities, related, seriesRow, seriesList, ownI18n] = await Promise.all([
     q.videoEntities(db, id),
-    q.related(db, id, video.channel_id, 12, video, lang),
+    q.related(db, id, video.channel_id, 12, video, lang, relatedLists(c)),
     video.series_id ? q.seriesById(db, video.series_id) : Promise.resolve(null),
     video.series_id ? q.seriesVideos(db, video.series_id, 200) : Promise.resolve([] as q.VideoCard[]),
     // zh / en: a summary generated at run time lives in video_i18n (the other languages read it through vCards)
@@ -869,18 +911,25 @@ const ENTITY_PAGE_SIZE = 24
 const PER_TRADITION = 8
 /** types: content types among the entity's videos (absent in copies stored before the type row existed: then all 13) */
 type EntityData = { e: q.Entity; spoken: SpokenCount[]; types?: string[]; co: CoEntity[]; groups: q.TraditionGroup[]; list?: q.VideoCard[] }
-/** Everything an entity page reads for one view (unfiltered, one spoken language and/or content type, or one tradition's
- *  page), or null. */
-async function loadEntity(
-  db: D1Database,
-  type: string,
-  slug: string,
-  o: { spokenActive?: string; traditionActive?: string; typeActive?: string; page: number },
-): Promise<EntityData | null> {
-  const { spokenActive, traditionActive, typeActive, page } = o
+/** What a filtered view of an entity page adds to the entity's own data: its groups or one tradition's list. */
+type EntityView = Pick<EntityData, 'groups' | 'list'>
+/**
+ * An entity page's data, unfiltered: the entity, its spoken languages and content types, the names its videos share
+ * (co-entities) and its best videos per tradition, or null. The filtered views (?spoken=, ?type=, ?tradition=&page=)
+ * take the entity, its languages, types and co-entities from this same value (the unfiltered view's KV copy) and read
+ * only their own list (loadEntityView): those three reads (a 5,000-video and a 3,000-video window) ran once per view
+ * and page before, 31k times a day on live, for crawlers walking every filter of every large name (12-08).
+ */
+async function loadEntity(db: D1Database, type: string, slug: string): Promise<EntityData | null> {
   const e = await q.entity(db, type, slug)
   if (!e) return null
-  const [{ spoken, types }, co] = await Promise.all([spokenAndTypes(db, type, slug), coEntities(db, type, slug)])
+  const [{ spoken, types }, co, view] = await Promise.all([spokenAndTypes(db, type, slug), coEntities(db, type, slug), loadEntityView(db, type, slug, { page: 1 })])
+  return { e, spoken, types, co, ...view }
+}
+
+/** One view's own part of an entity page: unfiltered, one spoken language and/or content type, or one tradition's page. */
+async function loadEntityView(db: D1Database, type: string, slug: string, o: { spokenActive?: string; traditionActive?: string; typeActive?: string; page: number }): Promise<EntityView> {
+  const { spokenActive, traditionActive, typeActive, page } = o
   let groups: q.TraditionGroup[] = []
   let list: q.VideoCard[] | undefined
   if (traditionActive) {
@@ -905,7 +954,7 @@ async function loadEntity(
     const real = new Map(counts.map((r) => [r.tradition, r.count] as const))
     groups = g.map((x) => ({ ...x, total: Math.max(x.total, real.get(x.tradition) ?? 0) }))
   }
-  return { e, spoken, types, co, groups, list }
+  return { groups, ...(list ? { list } : {}) }
 }
 
 for (const type of q.ENTITY_TYPES) {
@@ -918,14 +967,21 @@ for (const type of q.ENTITY_TYPES) {
     // only one tradition's list has pages
     if (traditionActive && beyond(c)) return notFound(c)
     const page = traditionActive ? pageParam(c) : 1
-    // Large entities from KV (one value per view; the page number counts only in a tradition's list). The entity's
-    // size is known only after the read, so a small one costs a KV miss and is not stored.
-    const key = ctKey(`ent:${type}:${slug}:${traditionActive ?? ''}:${spokenActive ?? ''}:${traditionActive ? page : 1}`, typeActive)
+    // Large entities from KV: the unfiltered view's value (the entity, its languages, types and co-entities, its groups),
+    // and for a filtered view (the page number counts only in a tradition's list) a value of its own list on top. The
+    // entity's size is known only after the read, so a small one costs a KV miss and is not stored.
     const kv: SwrOpts<EntityData | null> = { ...ENTITY_KV, keep: (x) => !!x && bigEntity(c, x.e.count), spacing: (x) => (x ? entityKv(x.e.count).spacing : undefined) }
-    const d = await pageData(c, key, kv, () =>
-      loadEntity(c.env.DB, type, slug, { spokenActive, traditionActive, typeActive, page }),
-    )
-    if (!d) return notFound(c)
+    const base = await pageData(c, `ent:${type}:${slug}:::1`, kv, () => loadEntity(c.env.DB, type, slug))
+    if (!base) return notFound(c)
+    const filtered = !!(spokenActive || traditionActive || typeActive)
+    const key = ctKey(`ent:${type}:${slug}:${traditionActive ?? ''}:${spokenActive ?? ''}:${traditionActive ? page : 1}`, typeActive)
+    // (a filtered value stored before 12-08 holds the whole page's data; its groups and list are the view's own)
+    const view: EntityView = filtered
+      ? await pageData<EntityView>(c, key, { ...entityKv(base.e.count), keep: () => bigEntity(c, base.e.count) }, () =>
+          loadEntityView(c.env.DB, type, slug, { spokenActive, traditionActive, typeActive, page }),
+        )
+      : base
+    const d: EntityData = { ...base, groups: view.groups, list: view.list }
     if (d.list && emptyPage(page, d.list)) return notFound(c)
     const { e, spoken, types, co, groups, list } = d
     const lang = c.get('lang')
@@ -1011,7 +1067,7 @@ app.get('/tradition/:slug', async (c) => {
   const [stats, counts] = await Promise.all([q.traditionStats(db), type ? typeCounts(c) : Promise.resolve(null)])
   const data = type
     ? // filtered: the list alone (the page's other shelves do not change with the type)
-      await pageData(c, ctKey(`trad:${tradition}:${page}`, type), LIST_KV, async () => ({
+      await pageData(c, ctKey(`trad:${tradition}:${page}`, type), FILTERED_KV, async () => ({
         ...EMPTY_TRADITION_PAGE,
         videos: await q.ranked(db, { tradition, contentType: type, scan: planFor(counts, type, stats[tradition]?.videos), limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, perChannel: 2 }),
       }))
@@ -1046,11 +1102,15 @@ app.get('/language/:code', async (c) => {
   const tradition = traditionParam(c)
   const type = typeParam(c)
   const page = pageParam(c)
-  // with a tradition the list is in rank_trad order and the tradition's range drives it (db.ts scanCandSql)
+  // with a tradition the list is in rank_trad order and the tradition's range drives it (db.ts scanCandSql); without a
+  // type, the smaller of the language's and the tradition's ranges drives a bounded read (lib/ctype spokenScanPlan)
+  const tradVideos = tradition ? (await q.traditionStats(db))[tradition]?.videos : undefined
   const scan = type
-    ? planFor(await typeCounts(c), type, tradition ? (await q.traditionStats(db))[tradition]?.videos : stat.videos)
-    : undefined
-  const { videos, channels, series } = await pageData(c, ctKey(`lang:${code}:${tradition ?? ''}:${page}`, type), LIST_KV, async () => {
+    ? planFor(await typeCounts(c), type, tradition ? tradVideos : stat.videos)
+    : tradition
+      ? spokenScanPlan({ own: tradVideos, spoken: stat.videos })
+      : undefined
+  const { videos, channels, series } = await pageData(c, ctKey(`lang:${code}:${tradition ?? ''}:${page}`, type), tradition || type ? FILTERED_KV : LIST_KV, async () => {
     const [videos, channels, series] = await Promise.all([
       q.videosByLanguage(db, code, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, tradition, contentType: type, scan }),
       page === 1 ? q.channelsByLanguage(db, code, 24) : Promise.resolve([] as q.Channel[]),
@@ -1379,12 +1439,12 @@ for (const kind of ['foryou', 'later', 'history'] as const) {
 
 app.get('/about', async (c) => {
   const m = await q.meta(c.env.DB)
-  return render(c, { page: 'about', title: c.get('t')('about.title'), description: c.get('t')(claimKey('site.description')) /* about.what starts mid-thought ("That is what this site is for."): the site's own line instead (launch audit 12-04) */, children: <AboutPage {...v(c)} meta={m} accounts={accountsOpen(c.env)} /> })
+  return render(c, { page: 'about', title: c.get('t')('about.title'), description: c.get('t')(claimKey('site.description')) /* about.what starts mid-thought ("That is what this site is for."): the site's own line instead (launch audit 12-04) */, children: <AboutPage {...v(c)} meta={m} accounts={accountsOpen(c.env)} agents={accessOn(c.env)} repo={repoUrl(c.env)} /> })
 })
 
 // Legal pages (required by the YouTube API Services terms). Static text; nav 'about' keeps the rail / More tab on About.
 // CONTACT_EMAIL and OPERATOR_IDENTITY are the owner's to set (wrangler.jsonc); empty, the pages promise neither
-const legal = (c: C) => ({ ...v(c), contact: c.env.CONTACT_EMAIL?.trim() || undefined, operator: c.env.OPERATOR_IDENTITY?.trim() || undefined, accounts: accountsOpen(c.env) })
+const legal = (c: C) => ({ ...v(c), contact: c.env.CONTACT_EMAIL?.trim() || undefined, operator: c.env.OPERATOR_IDENTITY?.trim() || undefined, accounts: accountsOpen(c.env), passes: passesGate(c.env) !== 'off', agents: accessOn(c.env), stats: statsOn(c.env) })
 app.get('/privacy', (c) => render(c, { page: 'privacy', nav: 'about', title: c.get('t')('privacy.title'), description: c.get('t')('privacy.what.p'), children: <PrivacyPage {...legal(c)} /> }))
 app.get('/terms', (c) => render(c, { page: 'terms', nav: 'about', title: c.get('t')('terms.title'), description: c.get('t')('terms.links.p'), children: <TermsPage {...legal(c)} /> }))
 
@@ -1492,7 +1552,7 @@ app.get('/api/related/:id', async (c) => {
   if (!VIDEO_ID_RE.test(id)) return c.json({ error: 'bad_id' }, 400)
   const video = await q.videoFull(c.env.DB, id)
   if (!video) return c.json({ error: 'not_found' }, 404)
-  const videos = await q.related(c.env.DB, id, video.channel_id, 12, video)
+  const videos = await q.related(c.env.DB, id, video.channel_id, 12, video, undefined, relatedLists(c))
   cache(c, 300)
   return c.json({ videos })
 })
@@ -1559,7 +1619,8 @@ for (const path of ['/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'
 // ------------------------------------------------------------------ security.txt (RFC 9116)
 // Where to report a security problem: CONTACT_EMAIL (wrangler.jsonc, the address /privacy and /terms give). Expires is
 // always about half a year ahead (the RFC asks for less than a year), so the file is as current as the deploy. No
-// contact address: no file. Launch audit 12-04 (FashionTube's ce7aefc).
+// contact address: no file. Launch audit 12-04 (FashionTube's ce7aefc). While REPO_URL is set (lib/repo.ts), a Policy
+// line points at the repository's security policy (GitHub shows SECURITY.md there).
 app.get('/.well-known/security.txt', (c) => {
   const contact = (c.env.CONTACT_EMAIL ?? '').trim()
   if (!contact) return c.text('Not found', 404, { 'Cache-Control': 'no-store' })
@@ -1571,6 +1632,8 @@ app.get('/.well-known/security.txt', (c) => {
     'Preferred-Languages: en, zh',
     `Canonical: ${publicOrigin(c.env, c.req.url)}/.well-known/security.txt`,
   ]
+  const repo = repoUrl(c.env)
+  if (repo) lines.push(`Policy: ${repo}/security/policy`)
   c.header('Cache-Control', 'public, max-age=86400')
   return c.text(lines.join('\n') + '\n')
 })
@@ -1604,11 +1667,32 @@ app.get('/sitemaps/:build/:file', async (c) => {
   return xml(c, withOrigin(await obj.text(), publicOrigin(c.env, c.req.url)), 86400)
 })
 
+// ------------------------------------------------------------------ anonymous usage statistics (src/lib/behavior.ts)
+// POST /api/b (the browser's beacon, public/beacon.js: always 204) · POST /admin/stats?days=N (the operator's numbers).
+// Both use the USERS database only. Mounted before the AI routes, whose /api/* check wants JSON bodies (a beacon is
+// text/plain, which needs no preflight).
+
+app.post('/api/b', beaconRoute)
+app.post('/admin/stats', statsRoute)
+
+// ------------------------------------------------------------------ agent access (src/access/router.tsx), off unless AGENT_ACCESS=1
+// POST /mcp (MCP, Streamable HTTP, stateless) · GET /api/v1/* (the same tools as JSON) · GET /agents · GET /llms.txt
+// (the file with the access added) · POST /admin/agent-usage. Off, every one of them steps aside: the 404s as before.
+// Mounted before the AI routes, whose /api/* check of POST bodies would otherwise answer a POST to /api/v1 first.
+
+app.route('/', accessRouter(render))
+
 // ------------------------------------------------------------------ accounts (src/account/router.tsx)
 // GET /account · GET /api/me · POST /api/auth/start|verify|signout · /api/me/state|export|delete|signout-all. Their own
 // database (USERS); nothing there reads DB. While ACCOUNTS_OPEN is not "1" only /api/me answers ({signed_in: false}).
 
 app.route('/', accountRouter(render))
+
+// ------------------------------------------------------------------ passes and invitations (src/passes/router.tsx)
+// GET /api/me/pass · POST /api/me/redeem · GET /api/pass/peek · GET /redeem/<code> · GET /i/<code> (POST /admin/passes is
+// in ai/router.ts with the other admin routes). 404 while PASSES_OPEN keeps them from this request (passes/gate.ts).
+
+app.route('/', passesRouter(render))
 
 // ------------------------------------------------------------------ Study a subject (src/learn/router.tsx)
 // GET /learn · POST /api/learn · GET /learn/c/<id>

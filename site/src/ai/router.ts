@@ -21,6 +21,7 @@
 //                          (lib/health.ts; 503 when one fails); alert=1 also sends a test message to Bark and Telegram
 //   POST /admin/backups   ?prefix=backup/[<date>/]  bearer ADMIN_TOKEN -> the backups pipeline/backup_r2.py put in R2
 //                          (lib/backups.ts: dates, or one date's objects with size and MD5; wrangler cannot list)
+//   POST /admin/passes    {action: create|list|revoke|extend, ...}  bearer ADMIN_TOKEN -> pass codes (passes/router.tsx)
 //   POST /admin/subs/register {video_id, lang, kind: transcript|translation}  bearer ADMIN_TOKEN -> after a batch upload to
 //                          R2: checks the doc, adds it to videos.ai_langs, tells cached watch pages (ai/subs.ts)
 //   GET  /ask            ?q= (prefill + auto-send)   -> chat page (site layout) driving POST /api/agent
@@ -60,6 +61,7 @@ import { translateLines, translateTitles, type TitleItem, type TranslateResult }
 import { aiEnv, numVar, type C } from './types'
 import { adminHealth, type HealthEnv } from '../lib/health'
 import { listBackups } from '../lib/backups'
+import { passesAdmin } from '../passes/router'
 import { HYBRID_WINDOW, normQuery } from './search'
 import { debugView, DEFAULT_EXACT_MS, scoredQuery } from './vec-score'
 import { embedQueries, getIndex, VectorizeIndex } from './vector'
@@ -813,6 +815,8 @@ export function aiRouter(render: RenderPage) {
     return c.json(await I.ingestStatus(env))
   })
   ai.post('/admin/subs/register', (c) => registerRoute(c, adminDenied)) // a batch upload of subs/ or tr/ docs becomes known (subs.ts)
+  // passes and invitations (passes/router.tsx passesAdmin): create, list, revoke, extend codes; site/scripts/passes.mjs
+  ai.post('/admin/passes', (c) => passesAdmin(c, adminDenied))
 
   // ---------------------------------------------------------------- D1 read replication (admin)
   // POST /admin/db-where -> which instance answers a read made through a session, and one made without

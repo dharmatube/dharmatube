@@ -135,7 +135,7 @@ export const EDGE_KEY_V = 'k2'
 
 /** The edge-cache key of a page: its canonical address plus what else the HTML depends on (interface language, rail
  *  layout, the version of the page output). */
-export function edgeKey(url: URL, o: { lang: string; rail: 'mini' | 'full'; v: string; accounts?: boolean; ai?: string }): URL {
+export function edgeKey(url: URL, o: { lang: string; rail: 'mini' | 'full'; v: string; accounts?: boolean; ai?: string; stats?: boolean }): URL {
   const k = new URL(url.origin + canonicalPath(url.pathname + url.search))
   k.searchParams.set('__lang', o.lang)
   k.searchParams.set('__rail', o.rail)
@@ -145,5 +145,7 @@ export function edgeKey(url: URL, o: { lang: string; rail: 'mini' | 'full'; v: s
   // the AI's entrances (ai/entry.ts gateTag): a page made under one setting of AI_COMPANION / AI_FLOAT is never served
   // under another ('' while both are off: the keys as before)
   if (o.ai) k.searchParams.set('__ai', o.ai)
+  // the usage statistics off (BEHAVIOR_LOG "off"): pages without the beacon (on, the default, keeps the keys as they were)
+  if (o.stats === false) k.searchParams.set('__bh', '0')
   return k
 }

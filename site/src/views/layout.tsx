@@ -7,16 +7,16 @@ import { Icon, NAV_TRADITIONS } from './components'
 import { claimKey } from '../lib/claims'
 import { type FloatCtx, type Gate, pageAsks } from '../ai/entry'
 
-export const ASSET_VERSION = '25'
+export const ASSET_VERSION = '30'
 /** The brand files (public/brand/*, public/favicon.svg) are cached for a week under their own names (public/_headers), so
  *  every link to them carries ?v=BRAND_VERSION: bump it whenever one of them changes. Keep in step: the two content:url()
  *  lines of public/app.css (.brand__logo) and the icon URLs in public/manifest.webmanifest. 2: the bodhi leaf (2026-12-07). */
-export const BRAND_VERSION = '2'
+export const BRAND_VERSION = '3'
 export const brandAsset = (p: string) => `${p}?v=${BRAND_VERSION}`
 /** The answer styles, linked in the head of pages that show answers at load (/ask) so nothing paints unstyled.
  *  The search and watch pages load them from ai.js (ensureCss) when an answer is shown. Keep the version in step with
  *  ensureCss() in public/ai.js, which skips its own link when it finds data-ai-css. */
-export const AI_CSS_HREF = '/ai.css?v=24'
+export const AI_CSS_HREF = '/ai.css?v=27'
 const asset = (p: string) => `${p}?v=${ASSET_VERSION}`
 
 /** Pages with names in the serif at the top (hero pages, the /texts subject columns): Literata's Latin file is fetched
@@ -65,6 +65,11 @@ export type LayoutProps = {
   here?: string // path + query of this request: the language links keep it
   scripts?: string[] // extra module scripts in /public
   accounts?: boolean // accounts are open (account/session.ts accountsOpen): the entries to /account and /account.js
+  agents?: boolean // the agent access is on (access/switch.ts accessOn): the footer's link to /agents
+  repo?: string // the public source repository (REPO_URL, lib/repo.ts): the footer's Source link; unset = none
+  /** the kind of page the anonymous usage statistics count (lib/behavior.ts pageKindOf), when they are on (BEHAVIOR_LOG):
+   *  the page then loads public/beacon.js; unset = no beacon */
+  stats?: string
   askFloat?: Gate // AI_FLOAT (ai/entry.ts): the round Ask button ("preview": shown by public/app.js only with the cookie)
   ask?: FloatCtx // the button's questions about where the visitor is; default: where to start, meditation, the Four Noble Truths
   head?: Child
@@ -509,7 +514,7 @@ export const Layout = (p: LayoutProps) => {
         ))}
         {p.head}
       </head>
-      <body data-page={p.page}>
+      <body data-page={p.page} data-bh={p.stats}>
         <AiDefs />
         <a class="skip-link" href="#main">
           {t('nav.skip')}
@@ -525,6 +530,12 @@ export const Layout = (p: LayoutProps) => {
           <footer class="site-footer">
             <nav class="site-footer__links" aria-label={t('footer.links')}>
               <a href="/about">{t('nav.about')}</a>
+              {p.agents && <a href="/agents">{t('nav.agents')}</a>}
+              {p.repo && (
+                <a href={p.repo} rel="noopener">
+                  {t('footer.source')}
+                </a>
+              )}
               <a href="/privacy">{t('nav.privacy')}</a>
               <a href="/terms">{t('nav.terms')}</a>
             </nav>
@@ -539,6 +550,9 @@ export const Layout = (p: LayoutProps) => {
         <script id="i18n-data" type="application/json">
           {raw(jsonForScript({ lang, dict: clientDict }))}
         </script>
+        {/* the anonymous usage statistics (lib/behavior.ts), before app.js: module scripts run in document order, so
+            window.dtStats is there for every module after it. Not in the page at all while BEHAVIOR_LOG is "off". */}
+        {p.stats && <script type="module" src={asset('/beacon.js')}></script>}
         <script type="module" src={asset('/app.js')}></script>
         <script type="module" src="/titles.js"></script>
         {/* accounts: the header's account button and, once signed in, syncing the lists (asks /api/me only then) */}

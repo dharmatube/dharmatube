@@ -23,10 +23,18 @@
 // and is counted on the account (ai:<ET day>:<ep>:u:<user id>) and on the IP's bucket, both checked against that higher
 // limit: the same allowance on every device, and neither signing out nor a second account on the same network adds to
 // it. Signed out, as before: the IP's bucket and the per-visitor limit.
+// A pass (src/passes/, while PASSES_OPEN is not off; the answer endpoints agent, ask, ask_video): the tier's limit
+// (passes/tiers.ts tierLimit), counted on the account only (ai:<ET day>:<ep>:p:<user id>), against the pass holders' own
+// token budget PASS_DAILY_TOKEN_BUDGET (ai:<ET day>:pass:tokens), not AI_DAILY_TOKEN_BUDGET or the global caps. With
+// that budget spent, the person has the free signed-in allowance above for the rest of the day, and the reply carries
+// pass.paused (429) or usage.paused (an answer). Crisis help is answered before any of this, on every path (router.ts).
 import { etDay } from '../lib/format'
 import { turnstileHosts } from '../lib/origin'
 import { currentAccount } from '../account/session'
 import { aiEnv, numVar, type AiBindings, type C } from './types'
+import { addUsage, livePasses } from '../passes/db'
+import { passesGate, passesVisible } from '../passes/gate'
+import { DEFAULT_PASS_TOKEN_BUDGET, PASS_ENDPOINTS, pickPass, REFERRAL, tierLimit, type PassRow, type Tier } from '../passes/tiers'
 
 export type Endpoint = 'translate' | 'ask_video' | 'ask' | 'summary' | 'agent' | 'titles'
 
@@ -93,7 +101,8 @@ export function ipBucket(raw: string): string {
 
 export const clientIp = (c: C) => ipBucket(c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? '0.0.0.0')
 
-export type Usage = { limit: number; remaining: number; resets_at: string }
+/** tier: the pass the limit is a pass's (or, with paused, the pass whose budget is spent: this is the free allowance). */
+export type Usage = { limit: number; remaining: number; resets_at: string; tier?: string; paused?: boolean; ways?: ReturnType<typeof waysFor>['ways'] }
 /** commit: after the model call (tokens spent; countRequest false gives the visitor's place back). release: no call was made. */
 export type Ticket = { usage: Usage; commit(tokens: number, countRequest?: boolean): void; release(): void }
 
@@ -129,6 +138,110 @@ export function budgetFor(env: AiBindings, ep: Endpoint): { budget: number; coun
   return { budget: numVar(env.AI_DAILY_TOKEN_BUDGET, DEFAULT_TOKEN_BUDGET), counter: 'tokens' }
 }
 
+/** A pass's facts a reply carries (src/passes/): its tier, the organisation's name of an org pass, and `paused` when the
+ *  pass holders' daily token budget is spent (the free allowance applies until midnight ET). */
+export type PassInfo = { tier: string; via?: string; paused?: true }
+const passInfo = (p: PassRow, paused = false): PassInfo => ({ tier: p.tier, ...(p.org_name ? { via: p.org_name } : {}), ...(paused ? { paused: true as const } : {}) })
+
+const num = (v: unknown) => Number(v ?? 0) || 0
+/** Runs a write after the reply (waitUntil), logged on failure. */
+function laterOf(c: C) {
+  return (p: Promise<unknown>) => {
+    const w = p.catch((err) => console.error('quota write', String(err)))
+    try {
+      c.executionCtx.waitUntil(w)
+    } catch {
+      /* no execution context (tests) */
+    }
+  }
+}
+
+/**
+ * Takes this request's place in a person's counts (`keys`, read as `counts`): in this isolate at once, then in KV before
+ * the model is called. Returns `release`, which gives the place back once (no answer came of the request).
+ */
+async function takePlace(c: C, env: AiBindings, keys: string[], counts: number[], day: string) {
+  keys.forEach((k) => reservedHere.set(k, (reservedHere.get(k) ?? 0) + 1))
+  pruneReservations(day)
+  // in KV before the model is called, so other isolates count it during the answer, not after it
+  await Promise.all(keys.map((k, i) => env.RL.put(k, String(counts[i] + 1), TTL).catch((err) => console.error('quota reserve', String(err)))))
+  const later = laterOf(c)
+  let given = false
+  return () => {
+    if (given) return
+    given = true
+    for (const k of keys) {
+      reservedHere.set(k, Math.max(0, (reservedHere.get(k) ?? 1) - 1))
+      later(env.RL.get(k).then((v) => env.RL.put(k, String(Math.max(0, num(v) - 1)), TTL)))
+    }
+  }
+}
+
+/** The pass that applies to this person now, or null: none, passes off, no accounts database, or the read failed (a
+ *  failure never stops an answer: the free allowance applies). */
+async function passOf(c: C, userId: string): Promise<PassRow | null> {
+  const env = aiEnv(c)
+  if (passesGate(env) === 'off') return null
+  const db = (env as { USERS?: D1Database }).USERS
+  if (!db) return null
+  try {
+    return pickPass(await livePasses(db, userId))
+  } catch (err) {
+    console.error('pass read', String(err).slice(0, 160))
+    return null
+  }
+}
+
+/**
+ * A pass holder's quota (src/passes/tiers.ts): counted on the account only (ai:<day>:<ep>:p:<user id>), against the tier's
+ * limit and the pass holders' own token budget (PASS_DAILY_TOKEN_BUDGET, counter ai:<day>:pass:tokens), not the free
+ * caps. Returns a ticket, a 429, or null when that budget is spent (the caller then applies the free allowance).
+ */
+async function passQuota(c: C, ep: Endpoint, pass: PassRow, userId: string, day: string): Promise<Ticket | Response | null> {
+  const env = aiEnv(c)
+  const budget = numVar(env.PASS_DAILY_TOKEN_BUDGET, DEFAULT_PASS_TOKEN_BUDGET)
+  const tKey = `ai:${day}:pass:tokens`
+  const key = `ai:${day}:${ep}:p:${userId}`
+  const [tRaw, raw] = await Promise.all([env.RL.get(tKey), env.RL.get(key)])
+  const tN = num(tRaw)
+  if (tN >= budget) return null
+  const lim = limitsFor(env, ep)
+  const limit = tierLimit(pass.tier as Tier, lim.ip, signedInLimit(env, lim.ip))
+  const resets = nextEtMidnight()
+  c.header('Cache-Control', 'no-store')
+  const used = Math.max(num(raw), reservedHere.get(key) ?? 0)
+  if (used >= limit) return c.json({ ...limitBody('ip', limit, resets), pass: passInfo(pass), ...waysFor(c, ep, true) }, 429)
+  const release = await takePlace(c, env, [key], [used], day)
+  const later = laterOf(c)
+  // the last one of the day: the card the next question shows needs the ways on now (public/ai-limit.js)
+  const usage: Usage = { limit, remaining: Math.max(0, limit - used - 1), resets_at: resets.toISOString(), tier: pass.tier, ...(used + 1 >= limit ? waysFor(c, ep, true) : {}) }
+  const db = (env as { USERS?: D1Database }).USERS
+  return {
+    usage,
+    release,
+    commit(tokens, countRequest = true) {
+      if (!countRequest) release()
+      later(
+        (async () => {
+          const t2 = await env.RL.get(tKey)
+          if (tokens > 0) await env.RL.put(tKey, String(Math.max(tN, num(t2)) + Math.ceil(tokens)), TTL)
+        })(),
+      )
+      // the code's day, as totals (admin list, digest): nothing about who asked
+      if (db && (countRequest || tokens > 0)) later(addUsage(db, pass.source, day, countRequest ? 1 : 0, tokens))
+    },
+  }
+}
+
+/** The ways on a limit card offers while passes are shown to this request (public/ai-limit.js waysOn): whether the person
+ *  is signed in, and what signing in and an invitation give on this endpoint. {} while passes are not shown. */
+function waysFor(c: C, ep: Endpoint, signedIn: boolean) {
+  if (!passesVisible(c)) return {}
+  const env = aiEnv(c)
+  const floor = signedInLimit(env, limitsFor(env, ep).ip)
+  return { ways: { signed_in: signedIn, daily: { signin: floor, trial: tierLimit('trial', limitsFor(env, ep).ip, floor) }, days: REFERRAL.daysEach } }
+}
+
 /** Check the caps before a model call. Returns a 429 Response, or a ticket to commit after the call. */
 export async function checkQuota(c: C, ep: Endpoint): Promise<Ticket | Response> {
   const env = aiEnv(c)
@@ -137,6 +250,17 @@ export async function checkQuota(c: C, ep: Endpoint): Promise<Ticket | Response>
   const day = etDay()
   const ipKey = `ai:${day}:${ep}:ip:${clientIp(c)}`
   const who = await currentAccount(c).catch(() => null)
+  // a pass first (signed in, on the answer endpoints): its own count and budget. Its budget spent, the free allowance
+  // below applies for the rest of the day, and the reply says so (paused).
+  let paused: PassRow | null = null
+  if (who && PASS_ENDPOINTS.has(ep)) {
+    const pass = await passOf(c, who.user.id)
+    if (pass) {
+      const r = await passQuota(c, ep, pass, who.user.id, day)
+      if (r) return r
+      paused = pass
+    }
+  }
   // the counts this request is checked against: the IP's bucket, and the account's when signed in
   const personKeys = who ? [`ai:${day}:${ep}:u:${who.user.id}`, ipKey] : [ipKey]
   const personLimit = who ? signedInLimit(env, lim.ip) : lim.ip
@@ -144,12 +268,12 @@ export async function checkQuota(c: C, ep: Endpoint): Promise<Ticket | Response>
   const tKey = `ai:${day}:${counter}`
   const shareKey = ep === 'titles' ? `ai:${day}:titles:tokens` : null
   const [gRaw, tRaw, shareRaw, ...personRaw] = await Promise.all([env.RL.get(gKey), env.RL.get(tKey), shareKey ? env.RL.get(shareKey) : null, ...personKeys.map((k) => env.RL.get(k))])
-  const gN = Number(gRaw ?? 0) || 0
-  const tN = Number(tRaw ?? 0) || 0
+  const gN = num(gRaw)
+  const tN = num(tRaw)
   const resets = nextEtMidnight()
   c.header('Cache-Control', 'no-store')
   if (tN >= budget) return c.json(limitBody('budget', budget, resets), 429)
-  const shareN = Number(shareRaw ?? 0) || 0
+  const shareN = num(shareRaw)
   if (shareKey) {
     const fraction = Math.min(1, numVar(env.AI_TITLES_BUDGET_SHARE, DEFAULT_TITLES_SHARE))
     const cap = Math.floor(budget * fraction)
@@ -158,32 +282,22 @@ export async function checkQuota(c: C, ep: Endpoint): Promise<Ticket | Response>
   if (gN >= lim.global) return c.json(limitBody('global', lim.global, resets), 429)
   // count first, then decide: what this isolate already counted for the visitor (in flight or done) is in the count, and
   // this request takes its place in the same synchronous step, so a parallel request here sees it
-  const counts = personKeys.map((k, i) => Math.max(Number(personRaw[i] ?? 0) || 0, reservedHere.get(k) ?? 0))
+  const counts = personKeys.map((k, i) => Math.max(num(personRaw[i]), reservedHere.get(k) ?? 0))
   const used = Math.max(...counts)
-  if (used >= personLimit) return c.json(limitBody('ip', personLimit, resets), 429)
-  personKeys.forEach((k) => reservedHere.set(k, (reservedHere.get(k) ?? 0) + 1))
-  pruneReservations(day)
-  // in KV before the model is called, so other isolates count it during the answer, not after it
-  await Promise.all(personKeys.map((k, i) => env.RL.put(k, String(counts[i] + 1), TTL).catch((err) => console.error('quota reserve', String(err)))))
-  const usage: Usage = { limit: personLimit, remaining: Math.max(0, personLimit - used - 1), resets_at: resets.toISOString() }
-  const later = (p: Promise<unknown>) => {
-    const w = p.catch((err) => console.error('quota write', String(err)))
-    try {
-      c.executionCtx.waitUntil(w)
-    } catch {
-      /* no execution context (tests) */
-    }
+  if (used >= personLimit) {
+    // the person's own limit: a pass holder on the free allowance is told why; anyone else, while passes are shown, gets
+    // the ways on (sign in, invite a friend, a code) on the card (public/ai-limit.js)
+    const extra = paused ? { pass: passInfo(paused, true) } : PASS_ENDPOINTS.has(ep) ? waysFor(c, ep, !!who) : {}
+    return c.json({ ...limitBody('ip', personLimit, resets), ...extra }, 429)
   }
-  let given = false
-  /** The visitor's place back: no answer came of this request. */
-  const release = () => {
-    if (given) return
-    given = true
-    for (const k of personKeys) {
-      reservedHere.set(k, Math.max(0, (reservedHere.get(k) ?? 1) - 1))
-      later(env.RL.get(k).then((v) => env.RL.put(k, String(Math.max(0, (Number(v ?? 0) || 0) - 1)), TTL)))
-    }
+  const release = await takePlace(c, env, personKeys, counts, day)
+  const usage: Usage = {
+    limit: personLimit,
+    remaining: Math.max(0, personLimit - used - 1),
+    resets_at: resets.toISOString(),
+    ...(paused ? { tier: paused.tier, paused: true } : used + 1 >= personLimit && PASS_ENDPOINTS.has(ep) ? waysFor(c, ep, !!who) : {}),
   }
+  const later = laterOf(c)
   return {
     usage,
     release,
@@ -194,9 +308,9 @@ export async function checkQuota(c: C, ep: Endpoint): Promise<Ticket | Response>
         (async () => {
           const [g2, t2] = await Promise.all([env.RL.get(gKey), env.RL.get(tKey)])
           await Promise.all([
-            countRequest ? env.RL.put(gKey, String(Math.max(gN, Number(g2 ?? 0) || 0) + 1), TTL) : null,
-            tokens > 0 ? env.RL.put(tKey, String(Math.max(tN, Number(t2 ?? 0) || 0) + Math.ceil(tokens)), TTL) : null,
-            tokens > 0 && shareKey ? env.RL.get(shareKey).then((v) => env.RL.put(shareKey, String(Math.max(shareN, Number(v ?? 0) || 0) + Math.ceil(tokens)), TTL)) : null,
+            countRequest ? env.RL.put(gKey, String(Math.max(gN, num(g2)) + 1), TTL) : null,
+            tokens > 0 ? env.RL.put(tKey, String(Math.max(tN, num(t2)) + Math.ceil(tokens)), TTL) : null,
+            tokens > 0 && shareKey ? env.RL.get(shareKey).then((v) => env.RL.put(shareKey, String(Math.max(shareN, num(v)) + Math.ceil(tokens)), TTL)) : null,
           ])
         })(),
       )

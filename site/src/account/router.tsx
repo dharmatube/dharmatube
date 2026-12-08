@@ -56,11 +56,13 @@ import { accountsOpen, currentAccount, isLocalDev, isSecure, usersDb } from './s
 import { isKind, KINDS, MAX_KIND_BYTES, normalizeKind, normalizeProgress, type Kind } from './sync'
 import { coursesByIds } from '../learn/router'
 import { AccountPage } from './views'
+import { passesVisible } from '../passes/gate'
+import { PASS_SQL, referralOf, referralsBy, userPasses } from '../passes/db'
 
 type C = Context<AppEnv>
 export type RenderPage = (c: C, props: Omit<LayoutProps, 'lang' | 'dir' | 't'>, status?: 200 | 404 | 500) => Promise<Response>
 
-export const ACCOUNT_CSS = '/account.css?v=1'
+export const ACCOUNT_CSS = '/account.css?v=2'
 export const MAX_BODY = 4 * 1024
 const MAX_STATE_BODY = KINDS.length * MAX_KIND_BYTES
 const MAX_LEARN_STEPS = 60
@@ -220,7 +222,8 @@ export function accountRouter(render: RenderPage) {
     const sid = a.renewed ? readSessionId(c.req.header('cookie'), isSecure(c)) : null
     if (sid && a.renewed) c.header('Set-Cookie', sessionCookie(sid, isSecure(c), Math.max(60, Math.floor((a.renewed - Date.now()) / 1000))))
     const sync = await stateStamps(usersDb(c)!, a.user.id).catch(() => ({}))
-    return c.json({ signed_in: true, id: a.user.id, email: a.user.email, created_at: new Date(a.user.created_at).toISOString(), sync })
+    // passes: whether this browser is shown them (PASSES_OPEN, or its preview cookie); the details are GET /api/me/pass
+    return c.json({ signed_in: true, id: a.user.id, email: a.user.email, created_at: new Date(a.user.created_at).toISOString(), sync, ...(passesVisible(c) ? { passes: true } : {}) })
   })
 
   // ---------------------------------------------------------------- sign-in: a code by email
@@ -406,7 +409,15 @@ export function accountRouter(render: RenderPage) {
     const a = await signedIn(c)
     if (a instanceof Response) return a
     const db = usersDb(c)!
-    const [rows, sessions, progress] = await Promise.all([stateRows(db, a.user.id), userSessions(db, a.user.id), progressRows(db, a.user.id)])
+    const [rows, sessions, progress, passes, invite, joinedAt, ref] = await Promise.all([
+      stateRows(db, a.user.id),
+      userSessions(db, a.user.id),
+      progressRows(db, a.user.id),
+      userPasses(db, a.user.id),
+      db.prepare(PASS_SQL.inviteOf).bind(a.user.id).first<{ code: string; joined: number; created_at: number }>(),
+      referralsBy(db, a.user.id),
+      referralOf(db, a.user.id),
+    ])
     const u = a.user
     const iso = (ms: number | null) => (ms ? new Date(ms).toISOString() : null)
     const out = {
@@ -425,6 +436,12 @@ export function accountRouter(render: RenderPage) {
         }),
       ),
       learning: progress.map((p) => ({ path: p.path, item: p.item, state: p.state, pos: p.pos, updated_at: iso(p.updated_at) })),
+      // passes and invitations (src/passes/): each pass with the code it came from ("invite" for invitation days) and,
+      // for an organisation's, its name; your invitation code and the friends who joined through it (when, never who);
+      // whether you joined through someone's invitation (when, never whose)
+      passes: passes.map((p) => ({ tier: p.tier, from: p.source === 'ref' ? 'invite' : 'code', code: p.source === 'ref' ? null : p.source, organisation: p.org_name ?? null, started_at: iso(p.starts_at), ends_at: iso(p.ends_at), revoked: p.revoked_at != null })),
+      invitation: invite ? { code: invite.code, created_at: iso(invite.created_at), friends_counted: invite.joined, friends_joined_at: joinedAt.sort((x, y) => x - y).map(iso) } : null,
+      joined_through_invitation: ref ? { at: iso(ref.created_at) } : null,
       // every browser signed in to the account, newest use first (never the hashes)
       sessions: sessions
         .sort((x, y) => y.last_seen - x.last_seen)
@@ -444,7 +461,8 @@ export function accountRouter(render: RenderPage) {
     return c.json({ ok: true })
   })
 
-  // real deletion: the person's row, lists, progress and sessions go in one transaction; nothing is kept
+  // real deletion: the person's row, lists, progress, passes, invitation rows and sessions go in one transaction; nothing
+  // is kept (account/db.ts deleteUser)
   r.post('/api/me/delete', async (c) => {
     const a = await signedIn(c)
     if (a instanceof Response) return a

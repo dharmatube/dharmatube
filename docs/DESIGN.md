@@ -105,7 +105,7 @@ Rail: Home, Texts, Teachers, Subjects, Languages, Live; For You, Later, History;
 
 Phone: glass top bar with logo and language picker on one row and the search-or-ask field on the next. The language picker stays on the phone's top bar because language is half of what the site is for. Large title collapses into the bar. Floating glass tab capsule: Home, Texts, Later, Search, More. More is the `/browse` page with grouped rows, then the schools (grouped under the five traditions) and the content types as two chip rows. 44 px targets, `-apple-system`, no hover-only affordance, native overscroll.
 
-Chips row: All, Live, the 4 traditions. Tradition pages show their schools as chips (plus 综合 / General for channels with no single school). Channel cards carry a school pill and, when it is not plain teaching, a content pill; layer only orders lists, with at most a small 观察 / Watch marker.
+Chips row: All, Live, the 4 traditions. Tradition pages show their schools as chips (plus 综合 / General for channels with no single school). Channel cards carry a school pill and, when it is not plain teaching, a content pill. Nothing on a card or a page grades a channel: no badge, tier or mark (the pipeline's working value per channel still nudges the order of lists: `docs/STANDARD.md`, "How talks are placed").
 
 ## 9. Glass rules (unchanged, warmer tint)
 

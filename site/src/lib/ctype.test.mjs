@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import '../ai/test-setup.mjs'
 
-const { VIDEO_TYPES, isVideoType, CONTENT_TO_TYPE, typeFromContent, withParam, ctKey, scanPlan, TYPE_SCAN_CAP } = await import('./ctype.ts')
+const { VIDEO_TYPES, isVideoType, CONTENT_TO_TYPE, typeFromContent, withParam, ctKey, scanPlan, spokenScanPlan, TYPE_SCAN_CAP } = await import('./ctype.ts')
 const { CONTENTS } = await import('./format.ts')
 const db = await import('./db.ts')
 const { DatabaseSync } = await import('node:sqlite')
@@ -78,6 +78,17 @@ test('scanPlan: the smaller range drives; unknown type counts never pick the typ
   assert.equal(scanPlan({ own: undefined, type: TYPE_SCAN_CAP }), 'type')
   assert.equal(scanPlan({ own: 50, type: 50 }), 'own') // ties: own
   assert.equal(scanPlan({ own: 50, type: Number.NaN }), 'own')
+})
+
+test('spokenScanPlan: a language smaller than the tradition drives; unknown sizes keep the tradition side', () => {
+  // the local copy's sizes (11-20): French in Mahayana reads all 8,283 French videos, not 704,591 Mahayana ones
+  assert.equal(spokenScanPlan({ own: 704591, spoken: 8283 }), 'lang')
+  assert.equal(spokenScanPlan({ own: 662461, spoken: 311500 }), 'lang') // Chinese in Theravada
+  assert.equal(spokenScanPlan({ own: 168697, spoken: 245290 }), 'own') // English in Vajrayana: dense, stops early
+  assert.equal(spokenScanPlan({ own: 915, spoken: 310384 }), 'own') // secular is the smaller range
+  assert.equal(spokenScanPlan({ own: 704591, spoken: undefined }), 'own')
+  assert.equal(spokenScanPlan({ own: undefined, spoken: 8283 }), 'lang')
+  assert.equal(spokenScanPlan({ own: 50, spoken: 50 }), 'own')
 })
 
 test('every type and every new string in all 8 interface languages', () => {
@@ -187,6 +198,60 @@ test('the scanned statements put the parameters where the SQL expects them', () 
   assert.ok(!plain.sql.includes('rowid'))
 })
 
+test('a spoken language within a tradition or school: a bounded read of one range, the exact list while it fits', async () => {
+  const { d1, sq } = library()
+  // the list by hand: feed videos of both filters, rank_trad with the per-channel penalty (db.ts rankedStmt; node:sqlite
+  // binds a JS number as a REAL, so (rn - 1) / perChannel divides as one here)
+  const exact = (f, per, limit, offset) => {
+    const rows = sq
+      .prepare(`SELECT video_id, channel_id, rank_trad AS rs, published_at FROM videos WHERE restricted = 0 AND orig_lang = ? AND ${f.school ? 'school' : 'tradition'} = ?`)
+      .all(f.origLang, f.school ?? f.tradition)
+      .sort((a, b) => b.rs - a.rs || (a.published_at < b.published_at ? 1 : a.published_at > b.published_at ? -1 : 0))
+    const seen = new Map()
+    const keyed = rows.map((r) => {
+      const rn = (seen.get(r.channel_id) ?? 0) + 1
+      seen.set(r.channel_id, rn)
+      return { ...r, k: r.rs - ((rn - 1) / per) * 60 }
+    })
+    keyed.sort((a, b) => b.k - a.k || (a.published_at < b.published_at ? 1 : a.published_at > b.published_at ? -1 : 0) || (a.video_id < b.video_id ? -1 : 1))
+    return keyed.slice(offset, offset + limit).map((r) => r.video_id)
+  }
+  for (const f of [{ origLang: 'zh', tradition: 'theravada' }, { origLang: 'en', tradition: 'mahayana' }, { origLang: 'zh', school: 'gelug' }]) {
+    for (const page of [1, 2, 3]) {
+      const o = { ...f, limit: 8, offset: (page - 1) * 8, perChannel: 2 }
+      const want = exact(f, 2, 8, o.offset)
+      const label = JSON.stringify(o)
+      assert.ok(want.length > 0 || page > 1, label)
+      for (const scan of [undefined, 'own', 'lang']) {
+        const st = db.rankedStmt(d1, { ...o, scan })
+        // always the bounded read: one index range, at most TYPE_SCAN_CAP rows of it
+        assert.match(st.sql, /SELECT rowid AS r, (rank_trad|rank_score) AS rs, published_at FROM videos WHERE (tradition|school|orig_lang) = \?\d+/, `${scan} ${label}`)
+        assert.ok(st.args.includes(TYPE_SCAN_CAP), `${scan} ${label}`)
+        if (scan === 'lang') assert.match(st.sql, /WHERE orig_lang = \?\d+\s+ORDER BY rank_score DESC/, label)
+        const max = Math.max(...[...st.sql.matchAll(/\?(\d+)/g)].map((m) => Number(m[1])))
+        assert.equal(max, st.args.length, `${scan} ${label}`)
+        assert.deepEqual(ids(await db.ranked(d1, { ...o, scan })), want, `${scan} ${label}`)
+      }
+    }
+  }
+  // a language alone and a tradition alone keep their own index walks (no subquery)
+  assert.ok(!db.rankedStmt(d1, { origLang: 'en', limit: 24 }).sql.includes('rowid'))
+  assert.ok(!db.rankedStmt(d1, { tradition: 'mahayana', limit: 24 }).sql.includes('rowid'))
+  // the home shelves' tie order is never scanned
+  const { dayKey } = await import('./home-mix.ts')
+  assert.ok(!db.rankedStmt(d1, { origLang: 'en', tradition: 'mahayana', limit: 6, tie: dayKey('2026-12-08') }).sql.includes('rowid AS r'))
+})
+
+test("an entity's list with any filter (type, spoken language, tradition) reads at most TYPE_SCAN_CAP of its best links", async () => {
+  for (const f of [{ origLang: 'fr' }, { tradition: 'secular' }, { contentType: 'qa' }, { origLang: 'th', tradition: 'mahayana' }]) {
+    const seen = []
+    const rec = { prepare: (sql) => ({ bind: (...a) => ({ all: async () => (seen.push([sql, a]), { results: [] }) }) }) }
+    await db.entityVideos(rec, 'topic', 'dharma', { ...f, limit: 24 })
+    assert.match(seen[0][0], /FROM \(SELECT video_id, rank_score FROM video_entities WHERE type = \?1 AND slug = \?2 ORDER BY rank_score DESC LIMIT \?\d+\) ve/, JSON.stringify(f))
+    assert.ok(seen[0][1].includes(TYPE_SCAN_CAP), JSON.stringify(f))
+  }
+})
+
 test('channel pages by type: both sides give the channel newest first, the type only', async () => {
   const { d1, sq } = library()
   const ch = 'UC' + '0'.repeat(21) + '1'
@@ -212,17 +277,19 @@ test('search by type: a rare type starts at the wider window (one full-text pass
   let matches = 1e6
   const rec = { prepare: (sql) => ({ bind: (...a) => ({ all: async () => (seen.push(sql), { results: [] }), first: async () => (seen.push(sql), { n: Math.min(matches, a[1]) }) }) }) }
   const windows = () => seen.filter((s) => !/count\(\*\)/.test(s)).map((s) => Number((s.match(/ORDER BY b LIMIT (\d+)/) ?? [])[1] ?? 'NaN'))
+  const W = db.SEARCH_SCORE_MAX
   await db.searchVideos(rec, '法', { contentType: 'documentary', typeShare: 0.002, limit: 24, offset: 0 })
-  assert.deepEqual(windows(), [40000])
+  assert.deepEqual(windows(), [W])
   seen.length = 0
   await db.searchVideos(rec, '法', { contentType: 'qa', typeShare: 0.05, limit: 24, offset: 0 })
-  assert.deepEqual(windows(), [4000, 40000]) // short both times (no rows here), and still no unbounded pass
+  assert.deepEqual(windows(), [4000, W]) // short both times (no rows here), and still no unbounded pass
+  // every windowed statement scores at most SEARCH_SCORE_MAX matches (12-08: no statement scores every match)
+  for (const s of seen.filter((x) => !/count\(\*\)/.test(x))) assert.match(s, new RegExp(`MATCH \\?1 LIMIT ${W}\\) ORDER BY b LIMIT`))
   seen.length = 0
   await db.searchVideos(rec, '法', { school: 'chan', limit: 24, offset: 0 })
-  assert.equal(windows().length, 3) // other filters keep their last, every-match pass
-  assert.ok(Number.isNaN(windows()[2]))
+  assert.deepEqual(windows(), [4000, W]) // a filter of unknown size stops at the wider window: no pass over every match
   // a window that held every match is the every-match answer: no second or third pass
-  for (const [n, want] of [[3000, [4000]], [30000, [4000, 40000]]]) {
+  for (const [n, want] of [[3000, [4000]], [15000, [4000, W]], [30000, [4000, W]]]) {
     seen.length = 0
     matches = n
     await db.searchVideos(rec, '法', { school: 'chan', limit: 24, offset: 0 })
@@ -239,4 +306,8 @@ test('search by type: a rare type starts at the wider window (one full-text pass
   seen.length = 0
   await db.searchVideos(rec, '法', { tradition: 'theravada', sizes: { tradition: 673310 }, limit: 24, offset: 0 })
   assert.doesNotMatch(seen.at(-1), /\+video_fts\.rowid IN/)
+  // a filter of SEARCH_DRIVE_MAX videos or more no longer drives (was 50,000): its wider window answers
+  seen.length = 0
+  await db.searchVideos(rec, '法', { origLang: 'my', sizes: { origLang: 41235 }, limit: 24, offset: 0 })
+  assert.deepEqual(windows(), [4000, W])
 })

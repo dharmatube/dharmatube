@@ -417,7 +417,9 @@ test('legal pages: a takedown section that promises no address while CONTACT_EMA
   assert.match(privacy, /<h2>Children<\/h2>/)
   assert.match(privacy, /made for kids, the site records nothing about the viewer/)
   assert.match(privacy, /<h2>Changes to this policy<\/h2>/)
-  assert.match(privacy, /Last updated 2026-12-04/)
+  // the usage statistics are on unless BEHAVIOR_LOG says "off" (lib/behavior.ts): their section has its own date
+  assert.match(privacy, /Last updated 2026-12-08/)
+  assert.match(shown((await get('/privacy', { ...e, BEHAVIOR_LOG: 'off' })).body), /Last updated 2026-12-04/)
 })
 
 test('headers: every answer carries a Permissions-Policy and a CSP; pages add object-src none and COOP; a limit page is styled and localized', async () => {
@@ -471,4 +473,29 @@ test('root icons: /favicon.ico and /apple-touch-icon.png answer the brand files 
     assert.equal(r.res.headers.get('content-type'), 'image/png')
   }
   assert.equal(db.log.length, 0, 'no D1 read')
+})
+
+test('entity pages: a filtered view takes the entity, its languages, types and co-entities from the stored unfiltered value', async () => {
+  const e = { type: 'topic', slug: 'meditation', name: 'Meditation', names: null, gloss_zh: null, gloss_en: null, note: null, tradition: null, school: null, years: null, count: 5000, n_traditions: 3 }
+  const data = kv()
+  put(data, 'ent:topic:meditation:::1', { e, spoken: [{ lang: 'en', n: 10 }], types: ['teaching'], co: [], groups: [{ tradition: 'mahayana', total: 1, videos: [card('aaaaaaaaaaa', 'Unfiltered Talk')] }] })
+  // D1 answers the view's own list (the entity's English talks) and refuses everything else
+  const db = d1((sql) => (/FROM video_entities/.test(sql) && /v\.orig_lang = \?/.test(sql) ? [card('bbbbbbbbbbb', 'An English Talk')] : null))
+  const { res, body } = await get('/topic/meditation?spoken=en', env(db, data))
+  assert.equal(res.status, 200)
+  assert.match(body, /An English Talk/)
+  const reads = (l) => l.filter((s) => !/FROM meta\b/.test(s)) // the meta row is cached per isolate (db.ts meta)
+  assert.equal(reads(db.log).length, 1, "one read: the view's list (no entity row, spoken languages, types or co-entities)")
+  // the view keeps its own part only
+  assert.deepEqual(Object.keys(JSON.parse(data.m.get('pd3:ent:topic:meditation::en:1')).v), ['groups'])
+  // the unfiltered page and the stored view: no D1 at all
+  const again = d1()
+  assert.equal((await get('/topic/meditation?spoken=en', env(again, data))).res.status, 200)
+  assert.equal((await get('/topic/meditation', env(again, data))).res.status, 200)
+  assert.equal(reads(again.log).length, 0)
+  // with nothing stored, a filtered view reads (and keeps) the unfiltered value too
+  const fresh = kv()
+  const all = d1((sql) => (/FROM entities WHERE type = \?1 AND slug = \?2/.test(sql) ? [e] : []))
+  assert.equal((await get('/topic/meditation?type=qa', env(all, fresh))).res.status, 200)
+  assert.ok(fresh.m.has('pd3:ent:topic:meditation:::1') && fresh.m.has('pd3:ent:topic:meditation:::1:ct=qa'))
 })

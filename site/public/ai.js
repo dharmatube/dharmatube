@@ -668,7 +668,7 @@ function ensureCss() {
       })
   if (!have) {
     l.rel = 'stylesheet'
-    l.href = '/ai.css?v=24'
+    l.href = '/ai.css?v=27'
     l.dataset.aiCss = ''
     document.head.append(l)
   }
@@ -855,6 +855,8 @@ function errorText(res, what, alt) {
  *  video"): "almost used up" and, after the last one, "That was your last AI answer today", never how many are left.
  *  Translations and summaries keep "N left". */
 function usageText(usage, answers = false) {
+  // a pass holder on the free answers for the rest of the day: the pass holders' budget is spent (src/passes/)
+  if (usage && usage.paused && usage.remaining > 0) return limitText(LANG, 'paused_note', { time: resetWords(usage.resets_at).time })
   const kind = usageKind(usage)
   if (!kind) return ''
   const time = resetWords(usage.resets_at).time
@@ -1104,6 +1106,9 @@ function closeGlyph() {
 }
 
 function initCompanion(strip, videoId) {
+  // counted (anonymous daily totals, beacon.js; only where the page's video is known not to be made for kids, which
+  // beacon.js decides): shown once it is in view (cs), a ready question tapped (cq), a question of one's own sent (co)
+  const count = (k) => window.dtStats?.track({ t: 'a', k })
   const chips = [...strip.querySelectorAll('[data-q]')]
   const panel = el('div', 'companion__panel')
   panel.hidden = true
@@ -1197,6 +1202,7 @@ function initCompanion(strip, videoId) {
     b.addEventListener('click', () => {
       const q = b.dataset.q
       if (openQ === q) return shut()
+      count('cq')
       openPanel(q)
       if (b.dataset.route === 'video') askVideo(q, true)
       else askExpert(q)
@@ -1210,11 +1216,21 @@ function initCompanion(strip, videoId) {
       e.preventDefault()
       const q = input.value.trim().slice(0, 500)
       if (!q) return
+      count('co')
       input.value = ''
       input.blur() // the phone's keyboard goes: the answer is what the visitor looks at now
       openPanel(q)
       askVideo(q, false)
     })
+  }
+  // shown: once, when the strip first comes into view
+  if (window.dtStats?.enabled && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((en) => en.isIntersecting)) return
+      io.disconnect()
+      count('cs')
+    })
+    io.observe(strip)
   }
   // the Ask button on this page: the strip comes into view with its first question ready to take
   document.addEventListener('dt:companion-call', () => {

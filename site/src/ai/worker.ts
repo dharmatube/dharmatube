@@ -15,6 +15,9 @@ import { sitemapStep } from '../lib/sitemap'
 import { scheduledIngest, type IngestEnv } from '../ingest/ingest'
 import { scheduledEmbed } from './embed'
 import { sweepAuth } from '../account/auth'
+import { pruneBehavior, pruneDue } from '../lib/behavior'
+import { accessOn } from '../access/switch'
+import { repoUrl } from '../lib/repo'
 import type { AiBindings } from './types'
 
 /**
@@ -53,6 +56,10 @@ setAppFetch(async (req, env, ctx) => app.fetch(req, forRequest(req, env), ctx))
 
 export default {
   fetch: async (req: Request, env: AiBindings, ctx: ExecutionContext) => {
+    // /llms.txt reaches the Worker first (wrangler.jsonc assets.run_worker_first) only so that the agent access and the
+    // source link (REPO_URL, lib/repo.ts) can add themselves while they are on (access/llms.ts); with both off, the static
+    // file answers exactly as it did without the Worker
+    if (!accessOn(env) && !repoUrl(env) && new URL(req.url).pathname === '/llms.txt') return env.ASSETS.fetch(req)
     try {
       return await app.fetch(req, forRequest(req, env), ctx)
     } finally {
@@ -79,6 +86,8 @@ export default {
     ctx.waitUntil(scheduledIngest(env as IngestEnv).catch((err) => console.error('ingest', msg(err))))
     // accounts: expired sign-in codes and counters (account/auth.ts sweepAuth, by their exp index; nothing without USERS)
     if (env.USERS) ctx.waitUntil(sweepAuth(env.USERS).catch((err) => console.error('auth sweep', msg(err))))
+    // usage statistics older than 13 months (lib/behavior.ts), once a day at 04:00 New York time; each table by its key
+    if (env.USERS && pruneDue(ctrl.scheduledTime)) ctx.waitUntil(pruneBehavior(env.USERS).catch((err) => console.error('stats prune', msg(err))))
     // the health check, at minute 0 of each hour (lib/health.ts; every probe has its own timeout, nothing here throws)
     if (new Date(ctrl.scheduledTime).getUTCMinutes() < 5) ctx.waitUntil(hourlyHealth(env as HealthEnv, { render: appRenderer(env, ctx), origin: siteOrigin(env) }))
   },
