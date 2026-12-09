@@ -133,24 +133,8 @@ export function jsonForScript(v: unknown): string {
 
 export const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/
 export const LANG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$/
-/** The two-line taxonomy; pipeline/taxonomy.py is the source. School slug -> its tradition, in display order.
- *  A channel's school may be NULL: it belongs to its tradition but to no single school (shown as 综合 / General). */
-export const SCHOOLS: Record<string, string> = {
-  'thai-forest': 'theravada', 'thai-lao': 'theravada', myanmar: 'theravada', 'sri-lanka': 'theravada', cambodia: 'theravada',
-  'south-asia': 'theravada', 'theravada-global': 'theravada', insight: 'theravada',
-  chan: 'mahayana', 'pure-land': 'mahayana', 'chinese-doctrinal': 'mahayana', humanistic: 'mahayana',
-  'japanese-zen': 'mahayana', 'japanese-pure-land': 'mahayana', 'shingon-tendai': 'mahayana', nichiren: 'mahayana',
-  korean: 'mahayana', won: 'mahayana', 'plum-village': 'mahayana', vietnamese: 'mahayana',
-  nyingma: 'vajrayana', kagyu: 'vajrayana', sakya: 'vajrayana', gelug: 'vajrayana', 'jonang-rime': 'vajrayana', bon: 'vajrayana', himalaya: 'vajrayana',
-  secular: 'secular', navayana: 'pan', 'new-regions': 'pan', cross: 'pan',
-}
-export const isSchool = (v: unknown): v is string => typeof v === 'string' && Object.hasOwn(SCHOOLS, v)
-export const schoolsOf = (tradition: string) => Object.keys(SCHOOLS).filter((s) => SCHOOLS[s] === tradition)
-/** What a channel mostly posts. `teaching` is the default and is not shown as a pill. */
-export const CONTENTS = ['teaching', 'meditation', 'canon', 'academic', 'science', 'media', 'talk', 'chant', 'art', 'beginner', 'care']
-export const isContent = (v: unknown): v is string => typeof v === 'string' && CONTENTS.includes(v)
-/** Ranking layers, best first. Used for ordering only (and a small 观察 marker), never as a badge. */
-export const LAYERS = ['core', 'major', 'listed', 'watch']
+/** The taxonomy (schools, content types, layers) lives in ./taxonomy; re-exported for the modules that read it here. */
+export { CONTENTS, isContent, isSchool, LAYERS, SCHOOLS, schoolsOf } from './taxonomy'
 
 /** Day key in America/New_York (all scheduling/storage is ET). */
 export function etDay(d = new Date()): string {

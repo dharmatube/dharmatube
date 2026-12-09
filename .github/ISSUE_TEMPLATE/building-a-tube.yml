@@ -1,0 +1,45 @@
+name: I am building a tube
+description: You are building a library for your own faith or tradition from this code
+title: "Building: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This code and its design are published so that anyone can build a library like DharmaTube according to their own faith: JesusTube, or a tube of your own. `docs/BUILD-YOUR-OWN.md` says what to change and in what order, and what is still hard.
+
+        Tell us about your library here. We would like to know what was hard, so that the next person has an easier time, and to list your library in the README once it is live. Please use your own name and logo: the DharmaTube name and logo are not licensed with the code.
+  - type: input
+    id: name
+    attributes:
+      label: The library's name
+      placeholder: "e.g. JesusTube"
+    validations:
+      required: true
+  - type: input
+    id: tradition
+    attributes:
+      label: Which faith or tradition?
+      description: As the communities in it would describe it.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Where it is, or will be
+      description: Its address, and the address of its source code if it is public (the AGPL asks a changed copy that others use to offer its source).
+  - type: textarea
+    id: languages
+    attributes:
+      label: Languages and channels
+      description: Which languages it covers, and about how many channels you are starting with.
+  - type: textarea
+    id: hard
+    attributes:
+      label: What was hard, or what you need
+      description: A step of the guide that did not work, something it does not say, a part of the code that should be easier to change.
+  - type: checkboxes
+    id: list
+    attributes:
+      label: The README
+      options:
+        - label: Once it is live, please list it under "Tubes built on this" in the README.

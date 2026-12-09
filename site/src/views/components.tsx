@@ -12,8 +12,9 @@ export type V = { lang: Lang; t: T; i18n?: Map<string, VideoI18n> }
 import { channelHref, entityHref } from '../lib/paths'
 export { channelHref, entityHref }
 
-/** Traditions as navigation, in display order; `pan` (across traditions) has a page but no nav item of its own. */
-export const NAV_TRADITIONS = ['theravada', 'mahayana', 'vajrayana', 'secular'] as const
+// Traditions as navigation, in display order (lib/taxonomy.ts): `pan` (across traditions) has a page but no nav item of its own.
+import { NAV_TRADITIONS } from '../lib/taxonomy'
+export { NAV_TRADITIONS }
 
 // ------------------------------------------------------------------ icons (24 grid, 1.8 stroke, SF-like)
 

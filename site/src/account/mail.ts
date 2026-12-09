@@ -4,6 +4,7 @@
 // (E_SENDER_DOMAIN_NOT_AVAILABLE, E_RATE_LIMIT_EXCEEDED, E_DAILY_LIMIT_EXCEEDED, E_RECIPIENT_SUPPRESSED, …).
 // Without the binding nothing is sent: the caller decides what to do (the sign-in code is printed in local dev only).
 // Never logged: the recipient, the subject, the body.
+import { SITE_NAME } from '../lib/brand'
 import { dirOf, htmlLang, type Lang, type T } from '../i18n'
 
 export type MailEnv = { MAIL?: SendEmail; MAIL_FROM?: string }
@@ -15,7 +16,7 @@ export async function sendMail(env: MailEnv, to: string, subject: string, text: 
   if (!env.MAIL || typeof env.MAIL.send !== 'function') return { ok: false, reason: 'unconfigured' }
   const from = (env.MAIL_FROM ?? '').trim() || DEFAULT_FROM
   try {
-    const r = await env.MAIL.send({ from: { email: from, name: 'DharmaTube' }, to, subject, text, html, ...(replyTo ? { replyTo } : {}) })
+    const r = await env.MAIL.send({ from: { email: from, name: SITE_NAME }, to, subject, text, html, ...(replyTo ? { replyTo } : {}) })
     return { ok: true, id: r?.messageId ?? '' }
   } catch (err) {
     const code = String((err as { code?: string })?.code ?? (err instanceof TypeError ? 'TypeError' : 'unknown'))
@@ -36,7 +37,7 @@ export function signInMail(t: T, lang: Lang, code: string, link: string, minutes
   const html = `<!doctype html><html lang="${htmlLang(lang)}" dir="${dirOf(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:24px;background:#ffffff;color:#0f0f0f;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
 <div style="max-width:480px;margin:0 auto">
-<p style="margin:0 0 16px;font-weight:600">DharmaTube</p>
+<p style="margin:0 0 16px;font-weight:600">${SITE_NAME}</p>
 <p style="margin:0 0 8px">${esc(t('mail.code_lead'))}</p>
 <p style="margin:0 0 24px;font-size:32px;font-weight:700;letter-spacing:6px;direction:ltr;unicode-bidi:isolate">${esc(code)}</p>
 <p style="margin:0 0 24px"><a href="${esc(link)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#0f0f0f;color:#ffffff;text-decoration:none;font-weight:600">${esc(t('mail.button'))}</a></p>

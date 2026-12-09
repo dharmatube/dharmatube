@@ -4,6 +4,7 @@
 // glossary terms matched in each chunk. The system prompt stays the same across chunks, so provider prefix caches can use it;
 // everything per-chunk goes in the user message.
 import { SCHOOLS } from '../lib/format'
+import { TRADITIONS } from '../lib/taxonomy'
 import { CONTENT_NAMES, SCHOOL_NAMES } from './embed-text'
 import { glossaryBlock, type TermHit } from './glossary'
 import type { CompleteReq } from './provider'
@@ -272,7 +273,7 @@ export function askVideoPrompt(o: {
 export const AGENT_MAX_TOKENS = 1800
 
 // Schools by tradition and content types, slug (English name); pipeline/taxonomy.py is the source.
-const AGENT_SCHOOLS = ['theravada', 'mahayana', 'vajrayana', 'secular', 'pan']
+const AGENT_SCHOOLS = TRADITIONS
   .map((t) => `${t}: ${Object.keys(SCHOOLS).filter((s) => SCHOOLS[s] === t).map((s) => `${s} (${SCHOOL_NAMES[s]})`).join(', ')}`)
   .join(' · ')
 const AGENT_CONTENTS = Object.entries(CONTENT_NAMES).map(([k, v]) => `${k} (${v})`).join(', ')
@@ -308,7 +309,7 @@ export function agentSystemPrompt(o: { lang: string; today: string; profileLine:
     'TOOLS',
     'search_videos {"query": "...", "tradition"?: "theravada|mahayana|vajrayana|secular|pan", "lang"?: "spoken language code, or mine for the viewer\'s own language", "level"?: "beginner", "school"?: "gelug", "content"?: "chant", "channel"?: "@handle", "since"?: "YYYY-MM-DD or 7d", "k"?: 12}  any teacher, text, topic or practice, in any language. Videos of practices that need empowerment are never shown.',
     'get_channel {"handle": "@handle or channel name"}  who a channel is, its tradition and language, its latest talks.',
-    'list_school {"school": "<school slug>"} or {"content": "<content type slug>"}, plus "k"?: 8  the leading channels and best videos of one school or one content type (slugs below).',
+    'list_school {"school": "<school slug>"} or {"content": "<content type slug>"}, plus "k"?: 8  some channels and the best videos of one school or one content type (slugs below).',
     'explain_term {"term": "..."}  the glossary\'s definition, how each language writes it, and 3 videos.',
     'recommend {"k"?: 6}  picks from the viewer\'s history, or the best of each tradition when there is none.',
     'learning_path {"topic"?: "...", "tradition"?: "...", "lang"?: "..."}  5–10 videos in order, beginner first, no restricted videos. No topic: the best beginner talks of each tradition, for "where do I begin?".',

@@ -3,7 +3,9 @@
 //   - no view, like or subscriber counts, and no order built on them (Developer Policies III.E.4);
 //   - every video carries its DharmaTube link (/v/<id>) and its YouTube link;
 //   - no description and no transcript or subtitle text: a video says which subtitle languages exist, and its summary
-//     is the library's own (written by AI from the talk, marked so in the guide), cut to SUMMARY_MAX characters.
+//     is the library's own (written by AI from the talk, marked so in the guide), cut to SUMMARY_MAX characters;
+//   - no grade of a channel (the working band, layer or score the library keeps for its own ordering): no answer names
+//     or carries one.
 import { duration } from '../lib/format'
 import { entityHref, channelHref } from '../lib/paths'
 import { aiLangs } from '../lib/reader-first'
@@ -24,8 +26,6 @@ export const seriesUrl = (site: string, id: string) => `${site}/series/${encodeU
 /** videos.level as a word: 0 beginner … 3 needs a teacher's guidance (docs/LABELS.md). */
 export const LEVEL_WORDS = ['beginner', 'foundation', 'advanced', 'needs a teacher'] as const
 export const levelWord = (n: number | null | undefined) => (n != null && n >= 0 && n <= 3 ? LEVEL_WORDS[n] : undefined)
-export const BANDS = ['featured', 'included', 'candidate'] as const
-export const bandOf = (rank: number | null | undefined) => (rank != null && rank >= 0 && rank <= 2 ? BANDS[rank] : undefined)
 
 const one = (s: string | null | undefined, max: number) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -135,7 +135,6 @@ export type ChannelIn = {
   tradition: string | null
   school: string | null
   content: string | null
-  band_rank: number
   kind: string | null
   language: string | null
   region: string | null
@@ -143,7 +142,7 @@ export type ChannelIn = {
   why: string | null
 }
 
-/** One channel: who it is and the library's note on why it is in (written in Chinese; why_zh says so). */
+/** One channel: who it is and the library's note on why it is in (written in Chinese; why_zh says so). Never its grade. */
 export function channelOut(site: string, c: ChannelIn, o: { why?: number } = {}) {
   return compact({
     name: one(c.name, 100) || c.handle || c.channel_id,
@@ -154,7 +153,6 @@ export function channelOut(site: string, c: ChannelIn, o: { why?: number } = {})
     tradition: c.tradition || undefined,
     school: c.school || undefined,
     content: c.content || undefined,
-    band: bandOf(c.band_rank),
     kind: c.kind || undefined,
     language: c.language || undefined,
     region: c.region || undefined,

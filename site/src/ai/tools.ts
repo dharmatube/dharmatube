@@ -3,7 +3,7 @@
 // cite), and returns compact text for the model plus the ids in display order.
 //   search_videos      {query, tradition?, lang?, level?, school?, content?, channel?, since?, k}  hybrid or FTS, ranked by essence
 //   get_channel        {handle}                  channel card + latest talks
-//   list_school        {school | content, k}     one school's or content type's leading channels + best videos
+//   list_school        {school | content, k}     some channels of one school or content type + best videos
 //   explain_term       {term}                    the glossary's definition and renderings + 3 supporting videos
 //   recommend          {k}                       similar to recent views + favored channels/topics; else the best of each tradition
 //   learning_path      {topic?, tradition?, lang?}  5–10 videos by level, beginner first, nothing restricted; no topic: the best beginner talks of each tradition
@@ -22,6 +22,7 @@ import * as q from '../lib/db'
 import { spokenScanPlan } from '../lib/ctype'
 import { hasTranscript, howUnderstood, readerFirst, transcriptKeys, understands } from '../lib/reader-first'
 import { CONTENTS, duration, SCHOOLS } from '../lib/format'
+import { TRADITIONS } from '../lib/taxonomy'
 import { cleanDescription, CONTENT_NAMES, SCHOOL_NAMES, sinceNum } from './embed-text'
 import { lookupEntry, renderingOf, spellingsOf, type GlossaryEntry } from './glossary'
 import { diversify, interleave, ownFirst, PATH_MAX_LEVEL, pathStage, rerankByEssence } from './rank'
@@ -451,7 +452,6 @@ const get_channel: Tool = {
       ch.category ?? '',
       ch.school ? `school ${SCHOOL_NAMES[ch.school] ?? ch.school}` : `school General (${ch.tradition ?? 'pan'})`,
       ch.content && ch.content !== 'teaching' ? `type ${CONTENT_NAMES[ch.content] ?? ch.content}` : '',
-      ch.band_rank === 0 ? 'featured' : ch.band_rank === 1 ? 'included' : 'candidate',
       ch.kind ?? '',
       [ch.language, ch.region].filter(Boolean).join('/'),
       ch.site_videos ? `${ch.site_videos} videos here` : '',
@@ -482,7 +482,7 @@ const list_school: Tool = {
     const chs = channels.map((c) => `${c.name ?? c.handle} (${c.handle ?? c.channel_id})`).join(', ')
     const head = school ? `School ${SCHOOL_NAMES[school]} (${SCHOOLS[school]})` : `Content type ${CONTENT_NAMES[content]}`
     return {
-      text: `${head}. Leading channels: ${chs || '(none)'}.\nBest videos:\n${vids.length ? show(ctx, vids) : '(none yet)'}`,
+      text: `${head}. Channels: ${chs || '(none)'}.\nBest videos:\n${vids.length ? show(ctx, vids) : '(none yet)'}`,
       ids: vids.map((r) => r.video_id),
     }
   },
@@ -556,7 +556,7 @@ const recommend: Tool = {
   },
 }
 
-const COMPARE_TRADITIONS = ['theravada', 'mahayana', 'vajrayana', 'secular', 'pan']
+const COMPARE_TRADITIONS: readonly string[] = TRADITIONS
 /** learning_path without a topic: candidates per tradition for its 2 places (the viewer's order picks among them). */
 const PATH_TRADITION_CANDIDATES = 12
 const STAGE = ['start here: for newcomers', 'foundation: some background helps', 'going deeper']

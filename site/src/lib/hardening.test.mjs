@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import '../ai/test-setup.mjs'
+import { SITE_NAME } from './brand.ts'
 
 const { Hono } = await import('hono')
 const { canonicalUrl, channelLd, channelShareImage, entityLd, homeLd, isoDuration, jsonLdText, videoLd, videoShareImage } = await import('./seo.ts')
@@ -32,7 +33,7 @@ test('structured data: VideoObject with an ISO duration, the home graph, every "
   assert.deepEqual(v.thumbnailUrl, ['x'])
   const text = jsonLdText([v, ...homeLd(O, 'Buddhist teachings')])
   assert.ok(!text.includes('<'), 'no "<" survives')
-  assert.ok(text.includes('"name":"DharmaTube"'))
+  assert.ok(text.includes(`"name":${JSON.stringify(SITE_NAME)}`))
   assert.equal(videoShareImage('abcdefghijk', null).width, 480)
   assert.equal(videoShareImage('abcdefghijk', 'https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg').width, 1280)
 })
@@ -46,7 +47,7 @@ test('structured data of channel and entity pages: a CollectionPage with breadcr
   assert.equal(page['@type'], 'CollectionPage')
   assert.equal(page.isPartOf['@id'], `${O}/#website`)
   assert.equal(page.relatedLink, 'https://www.youtube.com/@a')
-  assert.deepEqual(crumbs.itemListElement.map((x) => x.name), ['DharmaTube', 'A Monastery'])
+  assert.deepEqual(crumbs.itemListElement.map((x) => x.name), [SITE_NAME, 'A Monastery'])
   const [t, tc] = entityLd(O, `${O}/teacher/ajahn-chah`, { name: 'Ajahn Chah', type: 'teacher', alternateName: 'หลวงพ่อชา', index: 'Teachers' })
   assert.deepEqual(t.about, { '@type': 'Person', name: 'Ajahn Chah', alternateName: 'หลวงพ่อชา' })
   assert.deepEqual(tc.itemListElement.map((x) => x.item), [`${O}/`, `${O}/teachers`, `${O}/teacher/ajahn-chah`])

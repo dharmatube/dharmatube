@@ -11,6 +11,7 @@
 // without JavaScript: Relevance | Newest at the end of the search bar's row, then one row of upload-date and length
 // chips, then one row of content types (a tap on the active one removes it).
 import { type Channel, type Entity, SEARCH_FILTER_CAP, type TaxStats, TRADITIONS, type VideoCard } from '../lib/db'
+import { NAV_TRADITIONS } from '../lib/taxonomy'
 import { VIDEO_TYPES } from '../lib/ctype'
 import { schoolsOf, spokenName } from '../lib/format'
 import type { RelatedEntity } from '../search/data'
@@ -253,7 +254,7 @@ export const SearchPage = (p: V & SearchView) => {
   const SchoolSelect = ({ id }: { id: string }) => (
     <select class="input" id={id} name="school" aria-label={t('search.all_schools')}>
       <option value="">{t('search.all_schools')}</option>
-      {TRADITIONS.filter((x) => x !== 'pan').map((trad) => (
+      {NAV_TRADITIONS.map((trad) => (
         <optgroup label={t(`tradition.${trad}`)}>
           {schoolsOf(trad).map((x) => (
             <option value={x} selected={x === p.school}>

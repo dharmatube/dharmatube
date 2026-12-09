@@ -14,6 +14,8 @@
 // 7 days so an alert whose check no longer exists cannot stay open for ever.
 // Messages are short, in Chinese, for the owner: what broke, since when, what visitors see, what to do first. They never
 // carry a secret, a visitor's data or a raw upstream error body.
+import { SITE_NAME } from './brand'
+
 export type NotifyEnv = {
   RL: KVNamespace
   BARK_KEY?: string
@@ -26,7 +28,7 @@ export const ALERT_PREFIX = 'ops:alert:'
 export const ALERT_REPEAT_MS = 6 * 3600_000
 const ALERT_KEEP_S = 7 * 86_400
 const TIMEOUT_MS = 10_000
-const SITE = 'DharmaTube'
+const SITE = SITE_NAME
 
 const barkKey = (env: NotifyEnv) => (env.BARK_KEY ?? '').trim()
 const tg = (env: NotifyEnv) => ({ token: (env.TELEGRAM_BOT_TOKEN ?? '').trim(), chat: (env.TELEGRAM_CHAT_ID ?? '').trim() })

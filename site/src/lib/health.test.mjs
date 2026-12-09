@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { fakeKv, SECRETS, stubFetch } from './ops-test-kit.mjs'
+import { SITE_NAME } from './brand.ts'
+const nameRe = SITE_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // the site's name in a pattern (lib/brand.ts)
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), 'dt-health-test-'))
@@ -342,7 +344,7 @@ test('POST /admin/health: bearer token, the probes as JSON (503 when one fails),
     assert.equal(f.calls.length, 0, 'a report only: nothing pushed, no alert state')
     const withAlert = await (await post('/admin/health?alert=1')).json()
     assert.deepEqual(withAlert.test_alert, { bark: true, telegram: true })
-    assert.match(f.calls.find((c) => c.url.includes('api.day.app')).body.title, /DharmaTube 测试/)
+    assert.match(f.calls.find((c) => c.url.includes('api.day.app')).body.title, new RegExp(`${nameRe} 测试`))
     e.DB = d1(() => null)
     const bad = await post('/admin/health')
     assert.equal(bad.status, 503)
@@ -381,7 +383,7 @@ test('daily digest: one line to Telegram at the digest hour about the ET day bef
     assert.equal(rep.digest.sent, true)
     assert.equal(
       rep.digest.line,
-      'DharmaTube 日报 11-26：请求 12,345（出错 3） · AI 回答 15（对话 12、单视频 3） · 摘要 40 · 翻译 0 · 标题 5 · 词元 81k/1M（8%） · 摘要词元 52k/5M（1%） · 查询向量 30/5,000 · 数据库过载 1 分钟（限流 2 分钟） · 未解决报警 0',
+      `${SITE_NAME} 日报 11-26：请求 12,345（出错 3） · AI 回答 15（对话 12、单视频 3） · 摘要 40 · 翻译 0 · 标题 5 · 词元 81k/1M（8%） · 摘要词元 52k/5M（1%） · 查询向量 30/5,000 · 数据库过载 1 分钟（限流 2 分钟） · 未解决报警 0`,
     )
     const sent = f.calls.slice(n)
     const tg = sent.filter((c) => c.url.includes('telegram'))

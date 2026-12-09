@@ -1,9 +1,11 @@
+import { SITE_NAME } from '../lib/brand'
 import { raw } from 'hono/html'
 import type { Child } from 'hono/jsx'
 import { LANGS, type Lang, type T } from '../i18n'
 import { type Channel, type Entity, type Series, type TaxStats, type TraditionGroup, type TraditionPage as TraditionData, type VideoCard, type VideoFull } from '../lib/db'
 import { withParam } from '../lib/ctype'
 import { transcriptKeys } from '../lib/reader-first'
+import { TRADITIONS } from '../lib/taxonomy'
 import { AUTONYM, CHANNEL_MAX_PAGE, compact, duration, jsonForScript, SCHOOLS, schoolsOf, shortDate, spokenName, youtubeCc, youtubeHl } from '../lib/format'
 import type { Ready } from '../ai/entry'
 import {
@@ -92,7 +94,7 @@ export const HomePage = (
   const pills: Record<string, Entity[]> = { teachers: p.teachers, topics: p.topics }
   return (
     <div class="home">
-      <h1 class="visually-hidden">DharmaTube</h1>
+      <h1 class="visually-hidden">{SITE_NAME}</h1>
       <ChipsBar active="all" t={t} />
       <p class="home__intro">
         <a href="/about">{t(claimKey('home.intro'))}</a>
@@ -639,7 +641,7 @@ const IndexList = ({ entities, lang, t, gloss }: { entities: Entity[]; lang: Lan
   </ul>
 )
 
-const TRADITION_ORDER = ['theravada', 'mahayana', 'vajrayana', 'secular', 'pan']
+const TRADITION_ORDER: readonly string[] = TRADITIONS
 /** Groups by the entity's own tradition. "Across traditions" (pan) is a tradition of its own; an entity with none
  *  recorded (NULL, or a value the site does not know) goes to a neutral last group, never to pan. */
 const OTHER_ORIGIN = 'other'
@@ -864,7 +866,7 @@ export const LanguagePage = (
         label={t('nav.traditions')}
         items={[
           { href: withParam(p.current, 'tradition', null), label: t('nav.all'), active: !tradition },
-          ...['theravada', 'mahayana', 'vajrayana', 'secular', 'pan'].map((x) => ({ href: withParam(p.current, 'tradition', x), label: t(`tradition.${x}`), active: tradition === x })),
+          ...TRADITIONS.map((x) => ({ href: withParam(p.current, 'tradition', x), label: t(`tradition.${x}`), active: tradition === x })),
         ]}
       />
       <TypeFilter t={t} current={p.current} active={type} />
@@ -1703,7 +1705,7 @@ export const LimitPage = ({ t, again }: Pick<V, 't'> & { again: string }) => (
         {t('wait.retry')}
       </a>
       <a class="btn" href="/">
-        <Icon.chevLeft /> DharmaTube
+        <Icon.chevLeft /> {SITE_NAME}
       </a>
     </p>
   </div>
@@ -1714,7 +1716,7 @@ export const NotFoundPage = ({ t }: V) => (
     <PageHead title={t('notfound.title')} meta={t('notfound.body')} />
     <p>
       <a class="btn" href="/">
-        <Icon.chevLeft /> DharmaTube
+        <Icon.chevLeft /> {SITE_NAME}
       </a>
     </p>
   </div>

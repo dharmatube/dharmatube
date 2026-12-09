@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import '../ai/test-setup.mjs'
+import { SITE_NAME } from './brand.ts'
+const nameRe = SITE_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // the site's name in a pattern (lib/brand.ts)
 
 const { Hono } = await import('hono')
 const { barePage, edgeCache, isD1Busy, pageError, PAGE_FRESH_S, STORED_AT } = await import('./page-cache.ts')
@@ -205,7 +207,7 @@ test('the busy page speaks the visitor\'s language, reloads itself and is never 
   assert.equal(th.r.status, 503)
   assert.equal(th.r.headers.get('cache-control'), 'no-store')
   assert.match(th.body, /<html lang="th">/)
-  assert.match(th.body, /DharmaTube กำลังมีผู้ใช้มาก/)
+  assert.match(th.body, new RegExp(`${nameRe} กำลังมีผู้ใช้มาก`))
   assert.match(th.body, /<meta http-equiv="refresh" content="\d+">/)
   assert.doesNotMatch(th.body, /<script/i, 'no script: the CSP and a failed layout cannot stop it')
   assert.match((await page({ 'accept-language': 'zh-TW,zh;q=0.9' })).body, /現在有點忙/)

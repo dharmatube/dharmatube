@@ -2,6 +2,8 @@
 
 DharmaTube is a commons: a library that the people who know each language and each tradition look after together. You do not need to write code to take part. The most useful help is in a language you know: channels the list is missing, corrections to the glossary, transcripts you have the right to share. Bug reports and code are welcome too.
 
+If you are building a library for your own faith from this code, [`docs/BUILD-YOUR-OWN.md`](docs/BUILD-YOUR-OWN.md) is the guide. Open an "I am building a tube" issue to tell us what was hard; changes that make the code easier to use for any tradition are welcome as pull requests (the guide's "What is still hard" lists where).
+
 ## Take part by language
 
 [`docs/LANGUAGES.md`](docs/LANGUAGES.md) lists every language on the channel list, how many channels teach in it and in which traditions, and who looks after it. Every language counts the same: one with two channels matters as much as one with eight hundred, and one that is not there yet matters most.

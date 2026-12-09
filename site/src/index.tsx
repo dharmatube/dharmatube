@@ -1,3 +1,4 @@
+import { SITE_NAME } from './lib/brand'
 import { Hono, type Context } from 'hono'
 import { getCookie } from 'hono/cookie'
 import type { AppEnv } from './env'
@@ -894,7 +895,7 @@ app.get('/v/:id', async (c) => {
     jsonLd: [
       videoLd({ url: pageUrl, id, title, description, published: video.published_at, durationSec: video.duration_sec, thumbnails: [thumb(id)], channel: { name: video.channel_name, url: chUrl } }),
       breadcrumbLd([
-        { name: 'DharmaTube', url: `${origin}/` },
+        { name: SITE_NAME, url: `${origin}/` },
         { name: video.channel_name ?? video.channel_id, url: chUrl },
         { name: title, url: pageUrl },
       ]),
@@ -1458,7 +1459,7 @@ async function cardsResponse(c: C, videos: q.VideoCard[]) {
     const parts = await Promise.all(videos.map((x) => (<VideoCardView v={x} lang={lang} t={t} i18n={i18n} />).toString()))
     return c.html(parts.join(''))
   }
-  return c.json({ videos })
+  return c.json({ videos: videos.map(q.publicCard) })
 }
 
 /** GET /api/follows?keys=teacher:<slug>,tradition:<slug>,series:<id> — names and links of what a browser follows (the For
@@ -1512,7 +1513,8 @@ app.get('/api/videos', async (c) => {
   return cardsResponse(c, videos)
 })
 
-/** GET /api/foryou?channels=UC…:2.5,UC…:1&entities=slug:1.2[&format=html] — ranked candidates. */
+/** GET /api/foryou?channels=UC…:2.5,UC…:1&entities=slug:1.2[&format=html] — the best candidates, in order (the order is
+ *  the answer: no score, and no card field that grades a channel, q.publicCard). */
 app.get('/api/foryou', async (c) => {
   const parse = (s: string | undefined, ok: (k: string) => boolean) => {
     const m = new Map<string, number>()
@@ -1544,7 +1546,7 @@ app.get('/api/video/:id', async (c) => {
   if (!video) return c.json({ error: 'not_found' }, 404)
   const entities = await q.videoEntities(c.env.DB, id)
   cache(c, 300)
-  return c.json({ video: { ...video, sub_langs: (video.sub_langs ?? '').split(',').filter(Boolean) }, entities })
+  return c.json({ video: { ...q.publicCard(video), sub_langs: (video.sub_langs ?? '').split(',').filter(Boolean) }, entities })
 })
 
 app.get('/api/related/:id', async (c) => {
@@ -1554,7 +1556,7 @@ app.get('/api/related/:id', async (c) => {
   if (!video) return c.json({ error: 'not_found' }, 404)
   const videos = await q.related(c.env.DB, id, video.channel_id, 12, video, undefined, relatedLists(c))
   cache(c, 300)
-  return c.json({ videos })
+  return c.json({ videos: videos.map(q.publicCard) })
 })
 
 /** How long a browser keeps a finished subtitle doc. A fix or a grown transcript rewrites the doc in place, so this is

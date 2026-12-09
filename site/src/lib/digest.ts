@@ -15,6 +15,7 @@
 //                        PASS_DAILY_TOKEN_BUDGET
 //   alerts open          after this hour's run (lib/notify.ts)
 // Cost: ~10 KV reads, 2-4 KV lists and one GraphQL query a day (+1 KV read and 2 USERS reads with passes on).
+import { SITE_NAME } from './brand'
 import { budgetFor, DEFAULT_SUMMARY_TOKEN_BUDGET, DEFAULT_TOKEN_BUDGET, nextEtMidnight } from '../ai/guard'
 import { DEFAULT_SEARCH_VECTOR_DAILY_MAX } from '../ai/search'
 import { numVar, type AiBindings } from '../ai/types'
@@ -104,7 +105,7 @@ export async function dailyDigest(env: HealthEnv, now: number, openAlerts: numbe
     ...(passesOn ? [passPart(pass, numVar((env as { PASS_DAILY_TOKEN_BUDGET?: string }).PASS_DAILY_TOKEN_BUDGET, DEFAULT_PASS_TOKEN_BUDGET))] : []),
     `未解决报警 ${openAlerts}`,
   ]
-  const line = `DharmaTube 日报 ${day.slice(5)}：${parts.join(' · ')}`
+  const line = `${SITE_NAME} 日报 ${day.slice(5)}：${parts.join(' · ')}`
   const s = await send(env, line, '', { only: 'telegram' })
   return { day, line, sent: s.telegram, figures: { requests: req ?? null, calls: c, tokens, summary_tokens: summaryTokens, ...(trTokens != null ? { translate_tokens: trTokens } : {}), query_vectors: qvec, d1_minutes: d1, guard_minutes: guard, open_alerts: openAlerts, ...(ingestOn ? { ingest: ing } : {}), ...(passesOn && pass ? { passes: { ...pass[0], tokens: pass[1] } } : {}) } }
 }

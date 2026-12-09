@@ -12,6 +12,7 @@
 //   prefs     {rail?: "mini" | "full"}         interface choices
 // Only ids and keys are stored, never YouTube's titles, descriptions or thumbnails (YouTube API Services policies: an
 // account holds the person's own data; the library's data stays in the content database and is refreshed there).
+import { TRADITIONS } from '../lib/taxonomy'
 
 export const KINDS = ['later', 'history', 'signals', 'follows', 'lang', 'prefs'] as const
 export type Kind = (typeof KINDS)[number]
@@ -26,7 +27,7 @@ const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/
 const LANG = /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/
 /** What can be followed: a teacher (its entity slug, which may be in any script), a tradition or a series (its id). No
  *  commas: /api/follows takes a comma list of keys. */
-export const FOLLOW_KEY = /^(?:teacher:[^\s/?#&,:%<>"'\\]{1,120}|tradition:(?:theravada|mahayana|vajrayana|secular|pan)|series:[A-Za-z0-9_-]{6,64})$/u
+export const FOLLOW_KEY = new RegExp(`^(?:teacher:[^\\s/?#&,:%<>"'\\\\]{1,120}|tradition:(?:${TRADITIONS.join('|')})|series:[A-Za-z0-9_-]{6,64})$`, 'u')
 const num = (v: unknown) => {
   const n = Number(v)
   return Number.isFinite(n) && n >= 0 ? n : 0

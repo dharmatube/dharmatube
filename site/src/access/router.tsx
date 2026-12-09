@@ -22,6 +22,7 @@
 // limits and the site guard it applies to other requests: a call is counted here instead, and its D1 work goes through
 // the site guard (lib/guard.ts) with the weight of what the tool reads (TOOL_CLASS). Request bodies are capped at
 // MAX_BODY bytes (413).
+import { SITE_NAME } from '../lib/brand'
 import { Hono, type Context } from 'hono'
 import type { AppEnv } from '../env'
 import { sameSecret } from '../ai/embed'
@@ -171,8 +172,8 @@ export async function runTool(c: C, name: string, raw: Record<string, unknown>, 
     console.error(busy ? 'agent busy' : 'agent error', name, busy ? msg.slice(0, 160) : ((err as Error)?.stack ?? msg).slice(0, 600))
     recordUse(lc, { tool: name, via, error: true })
     return busy
-      ? { error: true, status: 503, message: 'DharmaTube is busy right now. Try again in about 10 seconds.' }
-      : { error: true, status: 500, message: "Something went wrong on DharmaTube's side. Try again later." }
+      ? { error: true, status: 503, message: `${SITE_NAME} is busy right now. Try again in about 10 seconds.` }
+      : { error: true, status: 500, message: `Something went wrong on ${SITE_NAME}'s side. Try again later.` }
   }
 }
 
@@ -268,7 +269,7 @@ export function accessRouter(render: RenderPage) {
   r.get('/api/v1', (c, next) => {
     if (off(c)) return next()
     const site = siteOf(c.env)
-    return c.json({ name: 'DharmaTube API', openapi: `${site}/api/v1/openapi.json`, mcp: `${site}/mcp`, docs: `${site}/agents` }, 200, { ...CORS, 'Cache-Control': 'public, max-age=3600' })
+    return c.json({ name: `${SITE_NAME} API`, openapi: `${site}/api/v1/openapi.json`, mcp: `${site}/mcp`, docs: `${site}/agents` }, 200, { ...CORS, 'Cache-Control': 'public, max-age=3600' })
   })
   // any other path under /api/v1: a JSON 404 that no cache keeps
   r.get('/api/v1/*', (c, next) => (off(c) ? next() : c.json({ error: 'not_found', message: `No such endpoint. The endpoints: ${siteOf(c.env)}/api/v1/openapi.json` }, 404, { 'Cache-Control': 'no-store' })))

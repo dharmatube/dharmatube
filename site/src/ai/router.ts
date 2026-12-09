@@ -741,7 +741,7 @@ export function aiRouter(render: RenderPage) {
     }
     if (source === 'overlap') videos = await q.related(env.DB, id, video.channel_id)
     c.header('Cache-Control', 'public, max-age=3600')
-    return c.json({ videos, source })
+    return c.json({ videos: videos.map(q.publicCard), source })
   })
 
   // ---------------------------------------------------------------- embedding job (admin)

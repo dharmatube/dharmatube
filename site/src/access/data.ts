@@ -16,7 +16,7 @@
 //                   under 50 bytes); data: entityTraditions (≤ 16), nameSampleStmt (≤ 2 x    ag1:n:<type>:<slug>  6 h / 2 d
 //                   60 rows by the rank index), videosByIds (≤ 24 by pk)                    (large names share a refresh slot)
 //   list_names      topEntities | entitiesOfTradition | searchEntities (≤ 40)                ag1:ln:<hash>        6 h / 2 d
-//   get_channel     channel by id / handle / name; channelBest (≤ 12)                        ag1:c:<hash>         1 h / 1 d
+//   get_channel     channel by id / handle / name; channelBest (≤ 12)                        ag1:c2:<hash>        1 h / 1 d
 //   get_series      seriesById (pk), seriesVideos (≤ 60 by idx_videos_series)                 ag1:sr:<id>          6 h / 2 d
 //   define_term     the glossary (memory); the entity by pk; nameSampleStmt (≤ 2 x 12 rows)  ag1:t:<hash>         1 d / 2 d
 //   learning_path   learn/build.ts buildCourse, the /learn page's own planner (bounded,      ag1:lp:<emb>:<hash>  12 h / 3 d
@@ -32,6 +32,7 @@
 // need empowerment or transmission) are never listed, as the curator never shows them; get_video says only that one is.
 // Rows that name an excluded teacher or group in their titles or channel are dropped everywhere (learn/build.ts
 // excludedRow, the second fence after the export's).
+import { SITE_NAME as LIBRARY_NAME } from '../lib/brand'
 import * as q from '../lib/db'
 import { VIDEO_TYPES } from '../lib/ctype'
 import { SCHOOLS } from '../lib/format'
@@ -82,7 +83,7 @@ function watched(db: D1Database) {
 // ---------------------------------------------------------------- safety and the second fence
 
 const CRISIS_NOTE = 'Give this text to the person now, exactly as it is. No talks are offered for this message.'
-const EXCLUDED_NOTE = 'DharmaTube leaves this teacher or group out of its library on purpose (its written standard), so it offers no talks by or about them. Do not recommend them.'
+const EXCLUDED_NOTE = `${LIBRARY_NAME} leaves this teacher or group out of its library on purpose (its written standard), so it offers no talks by or about them. Do not recommend them.`
 const RESTRICTED_NOTE =
   'This talk teaches a practice that needs a qualified teacher and the proper empowerment or transmission. DharmaTube does not offer it to agents beyond this line: point the person to public introductory talks and to a qualified teacher.'
 
@@ -132,15 +133,19 @@ export async function resolveChannel(db: D1Database, input: string): Promise<q.C
   return (await q.searchChannels(db, t, undefined, 1))[0] ?? null
 }
 
+/** get_channel's KV key. ag1:c: until 12-08: a channel kept under it still carries its band, so it is never read again
+ *  (it expires within a day of the change). */
+const CHANNEL_KEY = 'ag1:c2:'
+
 export async function runChannel(c: Ctx, a: ChannelArgs): Promise<RunOut> {
   type D = { found: boolean; channel?: ReturnType<typeof channelOut>; best?: VideoOut[] }
-  const d = await swr<D>(sctx(c), `ag1:c:${await hashOf(norm(a.channel))}`, { freshS: H, keepS: 24 * H, keep: (x) => x.found }, async () => {
+  const d = await swr<D>(sctx(c), `${CHANNEL_KEY}${await hashOf(norm(a.channel))}`, { freshS: H, keepS: 24 * H, keep: (x) => x.found }, async () => {
     const ch = await resolveChannel(c.env.DB, a.channel)
     if (!ch || excludedRow({ channel_name: ch.name })) return { found: false }
     const best = (await q.channelBest(c.env.DB, ch.channel_id, 12)).filter(listable)
     return { found: true, channel: channelOut(c.site, ch), best: best.map((v) => videoOut(c.site, v, { summary: SUMMARY_LIST, death: aboutDeath(v) })) }
   })
-  if (!d.found || !d.channel) return { status: 404, data: { found: false, channel: a.channel, note: 'Not a channel in the DharmaTube library. search_videos with the channel filter, or get_name for a teacher, may still help.' } }
+  if (!d.found || !d.channel) return { status: 404, data: { found: false, channel: a.channel, note: `Not a channel in the ${LIBRARY_NAME} library. search_videos with the channel filter, or get_name for a teacher, may still help.` } }
   return { data: { found: true, ...d.channel, best: out(d.best ?? [], false).slice(0, a.limit) } }
 }
 
@@ -254,7 +259,7 @@ export async function runVideo(c: Ctx, a: VideoArgs): Promise<RunOut> {
       },
     }
   })
-  if (!d.found || !d.video) return { status: 404, data: { found: false, id: a.id, note: 'This video is not in the DharmaTube library (it may well be on YouTube: the library holds chosen channels only).' } }
+  if (!d.found || !d.video) return { status: 404, data: { found: false, id: a.id, note: `This video is not in the ${LIBRARY_NAME} library (it may well be on YouTube: the library holds chosen channels only).` } }
   return { data: d.video }
 }
 
@@ -396,7 +401,7 @@ export async function runSeries(c: Ctx, a: SeriesArgs): Promise<RunOut> {
       left: parts.length - shown.length,
     }
   })
-  if (!d.found || !d.series) return { status: 404, data: { found: false, series: a.id, note: 'Not a series in the DharmaTube library. get_video gives the series of a talk.' } }
+  if (!d.found || !d.series) return { status: 404, data: { found: false, series: a.id, note: `Not a series in the ${LIBRARY_NAME} library. get_video gives the series of a talk.` } }
   const more = (d.series.parts ?? 0) > (d.parts?.length ?? 0) + (d.left ?? 0)
   return {
     data: {
@@ -443,7 +448,7 @@ export async function runTerm(c: Ctx, a: TermArgs): Promise<RunOut> {
       top: ent ? await bestOf(c, ent, 12, 3) : [],
     }
   })
-  if (!d.found) return { status: 404, data: { found: false, term: a.term, note: 'Not in the glossary, so DharmaTube gives no definition of it. Do not define it from DharmaTube; search_videos may find talks on it.', ...notes(s), ...d.data }, ...wanted(s, true, 'term', a.term) }
+  if (!d.found) return { status: 404, data: { found: false, term: a.term, note: `Not in the glossary, so ${LIBRARY_NAME} gives no definition of it. Do not define it from ${LIBRARY_NAME}; search_videos may find talks on it.`, ...notes(s), ...d.data }, ...wanted(s, true, 'term', a.term) }
   return { data: { found: true, ...d.data, ...notes(s), talks: out(d.top, s.distress) } }
 }
 
@@ -551,7 +556,6 @@ export async function runGuide(c: Ctx, limits: Limits): Promise<RunOut> {
       channel_content: Object.fromEntries(Object.entries(CONTENT_NAMES)),
       levels: { [LEVEL_WORDS[0]]: 'for newcomers', [LEVEL_WORDS[1]]: 'some background helps', [LEVEL_WORDS[2]]: 'for practitioners who know the ground', [LEVEL_WORDS[3]]: "needs a teacher's guidance" },
       spoken_languages: d.languages,
-      bands: { featured: 'the best-vetted channels', included: 'vetted and listed', candidate: 'kept on probation' },
       written_by_ai: 'title_en and summary are written by AI from the talk (as are the AI subtitles); they are not the teacher\'s words.',
       left_out: 'Talks that need empowerment or transmission are never listed. Some teachers and groups, and channels built on fortune-telling, paid rituals, attacks on other traditions or hatred, are left out of the library on purpose.',
       links: {
@@ -568,7 +572,7 @@ export async function runGuide(c: Ctx, limits: Limits): Promise<RunOut> {
         youtube: 'https://www.youtube.com/watch?v=<id>',
         other_language: 'add ?lang=<zh|zh-Hant|en|ja|ko|vi|th|es> to any page',
       },
-      ranking: 'Never by YouTube views or likes: by relevance (keywords and meaning), the library\'s own labels (how essential and lasting a talk is) and the channel vetting.',
+      ranking: 'Never by YouTube views or likes: by relevance (keywords and meaning) and the library\'s own labels, such as how essential and lasting a talk is.',
       limits: { per_ip_per_minute: limits.ipMinute, per_ip_per_day: limits.ipDay, site_per_day: limits.globalDay, results_per_call: MAX_RESULTS },
     },
   }

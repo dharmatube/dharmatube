@@ -1,6 +1,8 @@
 // robots.txt, served by the Worker (it was a static file) so that its Sitemap line names SITE_ORIGIN (lib/origin.ts):
 // the line must be an absolute address.
-const RULES = `# DharmaTube. Pages worth indexing: home, traditions, schools and content types (/c/<type>), teachers, texts, topics,
+import { SITE_NAME } from './brand'
+
+const RULES = `# ${SITE_NAME}. Pages worth indexing: home, traditions, schools and content types (/c/<type>), teachers, texts, topics,
 # practices, languages, series, channels, videos, about. Paged lists (?page=) stay open, and so does ?lang=<code>: it is
 # the address of each interface language's version of a page (the pages say so with hreflang alternates).
 # Not worth a crawler's time, and costly to compute: search results, answers, personal pages, and filtered views

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { CAPS as CLIENT_CAPS, goneAction, hashOf, mergeFollows, mergeKind, mergeList, mergeSignalMap, mergeSignals, planSync } from '../../public/sync.js'
 import { fakeD1, HMAC_KEY, makeWorld, ORIGIN } from './test-world.mjs'
+import { SITE_NAME } from '../lib/brand.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // public/continue.js is a browser module (it imports state.js, which listens for storage events): just enough of a
@@ -249,7 +250,7 @@ test('sign in end to end: the same reply for a new and a known address, a sessio
   assert.equal(w.mail.sent.length, 1)
   const m = w.mail.sent[0]
   assert.equal(m.to, 'new@example.com')
-  assert.deepEqual(m.from, { email: 'noreply@dharmatube.tv', name: 'DharmaTube' })
+  assert.deepEqual(m.from, { email: 'noreply@dharmatube.tv', name: SITE_NAME })
   assert.match(m.subject, /^\d{6} is your DharmaTube sign-in code$/)
   assert.ok(m.html.includes(w.lastCode()) && m.text.includes(`${ORIGIN}/account#signin=new%40example.com&k=`))
   await w.signIn('known@example.com')

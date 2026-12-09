@@ -28,7 +28,7 @@ OVERRIDE = {
     "IEB (Institut d'Etudes Bouddhiques)": "S", "Central Institute of Higher Tibetan Studies": "S",
     "Zentrum für Buddhismus": "Q", "SamadhiSanghaBerlin": "Q", "Study Buddhism": "Y",
 }
-TRAD_ORDER = ["theravada", "mahayana", "vajrayana", "secular", "pan"]
+TRAD_ORDER = list(taxonomy.TRADITIONS)
 SCHOOL_ORDER = {s: i for i, s in enumerate(taxonomy.SCHOOLS)}
 LAYER_ZH = taxonomy.LAYER_ZH
 TRADITION = {"theravada": "南传", "mahayana": "大乘", "vajrayana": "藏传", "secular": "世俗与西方内观", "pan": "跨传承"}

@@ -7,7 +7,7 @@ body:
       value: |
         DharmaTube lists channels, not single videos, and every channel is checked against a written standard: `docs/STANDARD.md` in this repository. In short, a channel gets in when it is the real channel of whoever runs it, at least half of its videos are dharma (talks, texts, meditation, chanting, scholarship, Buddhist art and history), it has at least 10 videos, it uploaded in the last 24 months or is worth keeping as an archive, it does not mainly sell fortune telling, rituals or goods, and, for individual creators, it has at least 1,000 subscribers. Monasteries, sanghas, institutions and scholars have no subscriber minimum.
 
-        The answer is in or not in: there are no points and no tiers, and every channel on the list is on it in the same way. Channels in the languages and traditions the list is missing are the most welcome (`docs/LANGUAGES.md` shows which languages it has). Three things are needed: the link, who runs it, and why it belongs. The rest helps but is optional.
+        The answer is in or not in: there are no points and no tiers, and we publish no score or grade for any channel. Channels in the languages and traditions the list is missing are the most welcome (`docs/LANGUAGES.md` shows which languages it has). Three things are needed: the link, who runs it, and why it belongs. The rest helps but is optional.
   - type: input
     id: link
     attributes:

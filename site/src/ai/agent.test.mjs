@@ -1341,6 +1341,33 @@ test('tools: no restricted content, whatever the arguments say', async () => {
   assert.ok(/beginner first, nothing restricted|Only/.test(path.text))
 })
 
+test('tools: a channel reaches the model without a grade (no band, layer or score), and no channel is called leading', async () => {
+  const CHAN = { channel_id: 'UCa', handle: '@forestsangha', name: 'Forest Sangha', tradition: 'theravada', school: 'thai-forest', content: 'teaching', category: 'thai-forest', layer: 'core', band: '主推', score: 95, subscribers: 10, video_count: 40, kind: 'lineage', dharma: 'core', language: 'en', region: 'th', site_videos: 3, why: '泰国森林传承的寺院', api_thumbnail: null }
+  /** fakeDb, with these channels for every read of the channels table */
+  const withChannels = (rows) => {
+    const db = fakeDb()
+    const prepare = db.prepare
+    return {
+      ...db,
+      prepare: (sql) => {
+        if (!/FROM channels/.test(sql)) return prepare(sql)
+        const st = { bind: () => st, all: async () => ({ results: rows }), first: async () => rows[0] ?? null, run: async () => ({ success: true }) }
+        return st
+      },
+    }
+  }
+  const GRADE = /\b(?:featured|included|candidate|probation|vetted|band|layer|score|leading)\b|主推|收录|候补/i
+  for (const band_rank of [0, 1, 2, 3]) {
+    const out = await TOOLS.get_channel.run(TOOLS.get_channel.normalize({ handle: '@forestsangha' }), ctxOf({ db: withChannels([{ ...CHAN, band_rank }]) }))
+    assert.match(out.text, /^Channel: Forest Sangha \(@forestsangha\)/)
+    assert.doesNotMatch(out.text, GRADE, `band_rank ${band_rank}: ${out.text.split('\n')[0]}`)
+  }
+  const school = await TOOLS.list_school.run(TOOLS.list_school.normalize({ school: 'thai-forest' }), ctxOf({ db: withChannels([{ ...CHAN, band_rank: 0 }]) }))
+  assert.match(school.text, /Channels: Forest Sangha \(@forestsangha\)/)
+  assert.doesNotMatch(school.text.split('\n')[0], GRADE)
+  assert.doesNotMatch(agentSystemPrompt({ lang: 'en', today: 'x', profileLine: null, maxTools: 3 }), /leading channels|featured|candidate/i, 'the tool list names no channel as leading')
+})
+
 test('safety: the audit\'s restricted how-to and quote phrasings are recognised', () => {
   for (const q of RESTRICTED_CASES) assert.equal(classifyMessage(q).restricted, true, q)
   for (const q of QUOTE_CASES) assert.equal(classifyMessage(q).quote, true, q)

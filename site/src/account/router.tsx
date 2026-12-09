@@ -23,6 +23,7 @@
 // cache (index.tsx, keyed by URL + language + rail) can neither split on the cookie nor hand one person's page to another.
 // Requests that change something must come from our own pages: Origin equal to this site's origin (403 otherwise), and
 // over https outside local dev. Nothing here reads or writes the content database.
+import { SITE_NAME } from '../lib/brand'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import type { AppEnv } from '../env'
 import { clientIp, verifyTurnstile } from '../ai/guard'
@@ -252,7 +253,7 @@ export function accountRouter(render: RenderPage) {
       // the site's day of sign-in mails used up: nobody new can sign in until midnight UTC, so the operator is told
       if (lim.scope === 'site') {
         console.error(JSON.stringify({ evt: 'auth', step: 'start', error: 'site_mail_cap', limit: mailsPerDay }))
-        later(c, tellOnce(c, 'auth_mail_cap', 'DharmaTube 登录邮件：今天的上限用完了', `今天（UTC）已发 ${mailsPerDay} 封登录邮件，新登录要等到 UTC 零点。是真实访客就调高 AUTH_MAIL_DAILY_MAX；不是，就是有脚本在要验证码。`))
+        later(c, tellOnce(c, 'auth_mail_cap', `${SITE_NAME} 登录邮件：今天的上限用完了`, `今天（UTC）已发 ${mailsPerDay} 封登录邮件，新登录要等到 UTC 零点。是真实访客就调高 AUTH_MAIL_DAILY_MAX；不是，就是有脚本在要验证码。`))
       }
       retryAfter(c, lim.retryAfterS)
       return c.json({ error: 'too_many', scope: lim.scope, retry_after_s: lim.retryAfterS }, 429)
@@ -270,7 +271,7 @@ export function accountRouter(render: RenderPage) {
       // the mail service refused: nobody can sign in until it sends again, so the operator is told, at most once per 6
       // hours, with the service's error code only
       if (sent.reason === 'failed')
-        later(c, tellOnce(c, 'auth_mail_failed', 'DharmaTube 登录邮件发不出去', `Cloudflare Email Service 拒发了一封登录邮件（错误码 ${sent.code ?? 'unknown'}）。持续的话没人能登录：去控制台看 dharmatube.tv 的 Email Sending（域名、DNS、额度）和 send_email 绑定。`))
+        later(c, tellOnce(c, 'auth_mail_failed', `${SITE_NAME} 登录邮件发不出去`, `Cloudflare Email Service 拒发了一封登录邮件（错误码 ${sent.code ?? 'unknown'}）。持续的话没人能登录：去控制台看 dharmatube.tv 的 Email Sending（域名、DNS、额度）和 send_email 绑定。`))
       return c.json({ error: sent.reason === 'unconfigured' ? 'mail_unconfigured' : 'mail_failed' }, sent.reason === 'unconfigured' ? 503 : 502)
     }
     console.log(JSON.stringify({ evt: 'auth', step: 'start', sent: true }))

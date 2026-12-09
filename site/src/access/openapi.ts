@@ -1,5 +1,6 @@
 // GET /api/v1/openapi.json: the HTTP mirror of the MCP tools, for agents that speak plain HTTP. Built from the tool
 // definitions (defs.ts) so the two never drift.
+import { SITE_NAME } from '../lib/brand'
 import { MAX_RESULTS, NAME_TYPES, TOOLS, TRADITION_SLUGS, TYPES } from './defs'
 import type { Limits } from './limits'
 import { LEVEL_WORDS, SUMMARY_LIST, SUMMARY_MAX } from './shape'
@@ -41,7 +42,7 @@ export function openapi(site: string, limits: Pick<Limits, 'ipDay' | 'ipMinute' 
   return {
     openapi: '3.1.0',
     info: {
-      title: 'DharmaTube API',
+      title: `${SITE_NAME} API`,
       version: '1.0.0',
       description: `Read-only access to DharmaTube, an index of Buddhist teaching videos on YouTube from every tradition and language: about 1.6 million talks from about 3,600 channels chosen by a written standard, labeled with tradition, school, teachers, texts, topics, practices, spoken language and level. Free, no key. The same tools are served over MCP at ${site}/mcp. Limits: ${limits.ipMinute} calls per minute and ${limits.ipDay} per day per IP, ${limits.globalDay} per day in all; over a limit the answer is 429 with Retry-After. Results never carry YouTube view or like counts; every talk has its DharmaTube link (url) and its YouTube link (youtube). Cite the url. title_en and summary are written by AI. Restricted practice is never listed; a crisis message gets help text only.`,
     },
@@ -113,7 +114,6 @@ export function openapi(site: string, limits: Pick<Limits, 'ipDay' | 'ipMinute' 
             tradition: { type: 'string' },
             school: { type: 'string' },
             content: { type: 'string', description: 'What the channel mostly posts' },
-            band: { type: 'string', enum: ['featured', 'included', 'candidate'] },
             kind: { type: 'string' },
             language: { type: 'string' },
             region: { type: 'string' },

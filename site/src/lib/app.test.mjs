@@ -142,6 +142,15 @@ test('home: pictures from the top (Live first, then the essentials), texts, teac
   const old = await get('/', env(d1(), data), 'ja')
   assert.equal(old.res.status, 200)
   assert.match(old.body, /Old Pill Teacher/)
+  // the shelf of new talks calls no channel featured, in any language (the talks on it are unchanged)
+  const LATEST = { en: 'Latest talks', zh: '最新开示', 'zh-Hant': '最新開示', ja: '新着の法話', ko: '새 법문', vi: 'Bài giảng mới nhất', th: 'ธรรมบรรยายล่าสุด', es: 'Charlas recientes' }
+  for (const [lang, title] of Object.entries(LATEST)) {
+    const page = await get('/', env(d1(), data), lang)
+    const head = /id="sec-latest">[\s\S]*?<h2 class="section__title">([^<]*)<\/h2>/.exec(page.body)?.[1]
+    assert.equal(head, title, lang)
+    assert.match(page.body, /Latest Talk/, `${lang}: the shelf still holds its talks`)
+    assert.doesNotMatch(page.body, /featured|主推|頻道的最新|注目チャンネル|주요 채널|kênh nổi bật|ช่องแนะนำ|destacados/i, lang)
+  }
 })
 
 test('limit page: over a per-visitor limit a browser gets the 429 in the layout and its language, Retry-After kept, no D1 read', async () => {
@@ -388,6 +397,82 @@ test('compliance: AI mark on translated card titles, JSON-only AI POSTs, 400 for
   assert.equal(bad.res.status, 400)
   assert.equal(bad.res.headers.get('x-content-type-options'), 'nosniff')
   assert.equal(JSON.parse(bad.body).error, 'bad_request')
+})
+
+test('JSON cards (/api/videos, /api/foryou, /api/video/:id, /api/related/:id, /api/related2/:id) carry no channel grade: no layer, rank_score or channel_band_rank; lists keep their order', async () => {
+  const CH = 'UC' + 'a'.repeat(22)
+  // every card D1 gives has the grades (as the real rows do): band, layer and the rank_score that holds the band bonus
+  const graded = (id, title, rank) => ({ ...card(id, title), layer: 'watch', rank_score: rank, channel_band_rank: 2, description: '', has_caption: 1, dharma_relevance: 3, evergreen: 2, quality: 2, made_for_kids: 0, channel_language: 'en' })
+  const rows = [graded('aaaaaaaaaaa', 'First', 465), graded('bbbbbbbbbbb', 'Second', 300), graded('ccccccccccc', 'Third', 120)]
+  const answer = (sql, binds) => {
+    if (/JOIN entities e ON e\.type = ve\.type/.test(sql)) return [] // a video's names: none (related() falls back to the channel and school)
+    if (/WHERE v\.video_id = \?1/.test(sql)) return rows.filter((r) => r.video_id === binds[0])
+    return rows
+  }
+  const GRADE = new Set(['layer', 'rank_score', 'rank_trad', 'channel_band_rank', 'band', 'band_rank', 'score'])
+  const keys = (v, acc = new Set()) => {
+    if (Array.isArray(v)) v.forEach((x) => keys(x, acc))
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) (acc.add(k), keys(x, acc))
+    return acc
+  }
+  const json = async (path) => {
+    const r = await get(path, env(d1(answer)))
+    assert.equal(r.res.status, 200, `${path}: ${r.body.slice(0, 200)}`)
+    const j = JSON.parse(r.body)
+    assert.deepEqual([...keys(j)].filter((k) => GRADE.has(k)), [], `${path}: no channel grade`)
+    return j
+  }
+  const list = await json('/api/videos?ids=ccccccccccc,aaaaaaaaaaa,bbbbbbbbbbb')
+  assert.deepEqual(list.videos.map((v) => v.video_id), ['ccccccccccc', 'aaaaaaaaaaa', 'bbbbbbbbbbb'], 'the order asked for')
+  assert.equal(list.videos[0].essence, 3, "a talk's own labels stay")
+  const fy = await json(`/api/foryou?channels=${CH}:2`)
+  assert.deepEqual(fy.videos.map((v) => v.video_id), ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], 'For You comes best first, with no number to sort by')
+  const one = await json('/api/video/aaaaaaaaaaa')
+  assert.equal(one.video.video_id, 'aaaaaaaaaaa')
+  assert.deepEqual(one.video.sub_langs, [])
+  const rel = await json('/api/related/aaaaaaaaaaa')
+  assert.ok(rel.videos.length >= 1, 'cards came back (this fake D1 answers every list with the same rows)')
+  const rel2 = await json('/api/related2/aaaaaaaaaaa')
+  assert.equal(rel2.source, 'overlap')
+  assert.ok(rel2.videos.length >= 1)
+  // the HTML cards the browser asks for carry no grade either
+  const html = await get('/api/videos?format=html&ids=aaaaaaaaaaa', env(d1(answer)))
+  assert.equal(html.res.status, 200)
+  assert.doesNotMatch(html.body, /rank_score|data-(?:layer|band|score|rank)|\bwatch\b.*layer|465/)
+})
+
+test('About says only what is true of channels today: each is filed under one school and one content type, no scores or tiers are published, all held to one standard; never "not ranked against each other" or "the same footing"', async () => {
+  const NOW = {
+    en: 'Each channel is filed under one school and one content type; we do not publish scores or tiers for channels.',
+    zh: '每个频道归入一个传承宗派和一种内容类型；我们不给频道公布分数或等级。',
+    'zh-Hant': '每個頻道歸入一個傳承宗派和一種內容類型；我們不為頻道公布分數或等級。',
+    ja: 'チャンネルの点数や等級は公開しません。',
+    ko: '채널의 점수나 등급은 공개하지 않습니다.',
+    vi: 'chúng tôi không công bố điểm số hay cấp bậc nào của kênh.',
+    th: 'และเราไม่เผยแพร่คะแนนหรือระดับของช่องใด',
+    es: 'no publicamos puntuaciones ni rangos de los canales.',
+  }
+  // with the repository open, the paragraph about it: every channel held to the same standard, whatever its language
+  const OPEN = {
+    en: 'Every channel on the list, in whatever language it teaches, is held to the same standard.',
+    zh: '名单上的每个频道，不论用哪种语言讲法，都按同一份标准收录。',
+    'zh-Hant': '名單上的每個頻道，不論用哪種語言講法，都按同一份標準收錄。',
+    ja: '同じ基準で選んでいます。',
+    ko: '같은 기준으로 고릅니다.',
+    vi: 'đều được xét theo cùng một tiêu chuẩn.',
+    th: 'ทุกช่องในรายชื่อผ่านเกณฑ์เดียวกัน',
+    es: 'se eligen con el mismo criterio.',
+  }
+  // the old sentences, as each language had them (the site's order still uses the pipeline's channel values)
+  const GONE =
+    /not ranked against each other|不分高下|優劣は付けず|우열을 매기지 않으며|không bị xếp hơn kém nhau|ไม่ถูกจัดลำดับสูงต่ำต่อกัน|no se clasifican unos por encima de otros|same footing|地位都相同|同じ立場にあります|같은 자리에 있습니다|ngang hàng nhau|อยู่อย่างเสมอกัน|pie de igualdad/
+  for (const [lang, line] of Object.entries(NOW)) {
+    const page = await get('/about', { ...env(d1(() => [])), REPO_URL: 'https://github.com/dharmatube/dharmatube' }, lang)
+    assert.equal(page.res.status, 200, lang)
+    assert.ok(page.body.includes(line), `${lang}: ${line}`)
+    assert.ok(page.body.includes(OPEN[lang]), `${lang}: ${OPEN[lang]}`)
+    assert.doesNotMatch(page.body, GONE, lang)
+  }
 })
 
 test('legal pages: a takedown section that promises no address while CONTACT_EMAIL is empty; privacy says what is logged', async () => {

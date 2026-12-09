@@ -10,6 +10,10 @@ The per-group files still carry the old `tier` letter; it is only a fallback inp
 """
 from __future__ import annotations
 
+# The traditions, in display order. "pan" (across traditions) holds what belongs to no one tradition. The site's copy of
+# this file is site/src/lib/taxonomy.ts; site/src/lib/taxonomy.test.mjs fails when the two disagree.
+TRADITIONS: tuple[str, ...] = ("theravada", "mahayana", "vajrayana", "secular", "pan")
+
 # slug: (tradition, zh, en)
 SCHOOLS: dict[str, tuple[str, str, str]] = {
     # Theravada

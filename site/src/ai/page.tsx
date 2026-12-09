@@ -2,6 +2,7 @@
 // the conversation stays in sessionStorage. ?q= prefills the composer and waits for a tap; it is sent at once only when
 // this site's own Ask button or /ask link brought the visitor (public/app.js askGo). Without JavaScript the form just
 // reloads /ask?q=.
+import { SITE_NAME } from '../lib/brand'
 import type { Lang } from '../i18n'
 import { AI_CSS_HREF, type LayoutProps } from '../views/layout'
 import type { C } from './types'
@@ -12,7 +13,7 @@ type AskStrings = { title: string; lead: string; label: string; placeholder: str
 
 const S: Record<Lang, AskStrings> = {
   en: {
-    title: 'Ask DharmaTube',
+    title: `Ask ${SITE_NAME}`,
     lead: 'Ask about a teacher, a text, a topic or a practice. It finds the talks, across every tradition and language, and says where in the video to look.',
     label: 'Message',
     placeholder: 'Ask about a teacher, a text, a practice…',
@@ -24,7 +25,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['How do different traditions teach the Heart Sutra?', 'Where should a beginner begin?', 'What does emptiness mean?', 'Find talks on the breath in my language'],
   },
   zh: {
-    title: '问 DharmaTube',
+    title: `问 ${SITE_NAME}`,
     lead: '问老师、经论、主题或修法。它会跨传承、跨语言找到开示，并告诉你看视频的哪一段。',
     label: '消息',
     placeholder: '问老师、经论、修法…',
@@ -36,7 +37,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['不同传承怎么讲《心经》？', '新手应该从哪里开始？', '空性是什么意思？', '用我的语言找讲安般念的开示'],
   },
   'zh-Hant': {
-    title: '問 DharmaTube',
+    title: `問 ${SITE_NAME}`,
     lead: '問老師、經論、主題或修法。它會跨傳承、跨語言找到開示，並告訴你看影片的哪一段。',
     label: '訊息',
     placeholder: '問老師、經論、修法…',
@@ -48,7 +49,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['不同傳承怎麼講《心經》？', '新手應該從哪裡開始？', '空性是什麼意思？', '用我的語言找講安般念的開示'],
   },
   ja: {
-    title: 'DharmaTube に聞く',
+    title: `${SITE_NAME} に聞く`,
     lead: '先生、経典、テーマ、修行法について聞いてください。伝統や言語を越えて法話を探し、動画のどこを見ればよいかもお伝えします。',
     label: 'メッセージ',
     placeholder: '先生、経典、修行法について…',
@@ -60,7 +61,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['伝統ごとに般若心経をどう説いていますか？', '初心者はどこから始めればいいですか？', '空とはどういう意味ですか？', '私の言語で呼吸の瞑想の法話を探して'],
   },
   ko: {
-    title: 'DharmaTube에 묻기',
+    title: `${SITE_NAME}에 묻기`,
     lead: '스승, 경전, 주제, 수행법을 물어보세요. 전통과 언어를 넘어 법문을 찾아 드리고, 영상의 어느 부분을 보면 되는지도 알려 드립니다.',
     label: '메시지',
     placeholder: '스승, 경전, 수행법을 물어보세요…',
@@ -72,7 +73,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['전통마다 반야심경을 어떻게 가르치나요?', '초보자는 어디서 시작해야 하나요?', '공은 무슨 뜻인가요?', '내 언어로 호흡 수행 법문을 찾아 주세요'],
   },
   vi: {
-    title: 'Hỏi DharmaTube',
+    title: `Hỏi ${SITE_NAME}`,
     lead: 'Hỏi về một vị thầy, một bộ kinh, một chủ đề hay một pháp tu. Trang sẽ tìm bài giảng ở mọi truyền thống và ngôn ngữ, và chỉ cho bạn đoạn nào trong video.',
     label: 'Tin nhắn',
     placeholder: 'Hỏi về vị thầy, bộ kinh, pháp tu…',
@@ -84,7 +85,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['Các truyền thống giảng Tâm Kinh khác nhau thế nào?', 'Người mới nên bắt đầu từ đâu?', 'Tánh Không nghĩa là gì?', 'Tìm bài giảng về quán hơi thở bằng ngôn ngữ của tôi'],
   },
   th: {
-    title: 'ถาม DharmaTube',
+    title: `ถาม ${SITE_NAME}`,
     lead: 'ถามเรื่องครูบาอาจารย์ คัมภีร์ หัวข้อ หรือวิธีปฏิบัติ ระบบจะหาธรรมบรรยายจากทุกสายและทุกภาษา และบอกว่าควรดูช่วงไหนของวิดีโอ',
     label: 'ข้อความ',
     placeholder: 'ถามเรื่องครูบาอาจารย์ คัมภีร์ การปฏิบัติ…',
@@ -96,7 +97,7 @@ const S: Record<Lang, AskStrings> = {
     prompts: ['แต่ละสายสอนปรัชญาปารมิตาหฤทัยสูตรอย่างไร', 'ผู้เริ่มต้นควรเริ่มจากตรงไหน', 'สุญญตาหมายความว่าอะไร', 'หาธรรมบรรยายเรื่องอานาปานสติเป็นภาษาของฉัน'],
   },
   es: {
-    title: 'Pregunta a DharmaTube',
+    title: `Pregunta a ${SITE_NAME}`,
     lead: 'Pregunta por un maestro, un texto, un tema o una práctica. Encuentra las enseñanzas en todas las tradiciones e idiomas, y te dice en qué parte del video mirar.',
     label: 'Mensaje',
     placeholder: 'Pregunta por un maestro, un texto, una práctica…',

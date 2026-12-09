@@ -8,6 +8,20 @@ DharmaTube (**https://dharmatube.tv**) reúne enseñanzas budistas de YouTube, d
 
 ![La portada de DharmaTube](docs/screenshot.png)
 
+## Construye una para tu propia fe
+
+Publicamos la arquitectura técnica y el diseño de DharmaTube para que cualquiera pueda construir una biblioteca así según su propia fe. DharmaTube es la primera. La tuya puede ser JesusTube, o un tube propio.
+
+Toda tradición tiene enseñanzas que merecen guardarse y transmitirse: sermones y charlas, clases, cantos e himnos, oraciones, grabados por sus comunidades durante muchos años. Mucho de ello ya está en YouTube, disperso, y solo lo oyen quienes hablan su idioma. Desde ahora, cada religión y cada escuela puede dejar un material valioso que se conserve y se transmita a los tiempos que vienen.
+
+Recibes el sistema entero, funcionando: una lista de canales que alimenta un proceso de datos, un sitio en Cloudflare, búsqueda por significado, títulos y subtítulos traducidos al idioma de quien lee, un curador con IA que cita sus fuentes, acceso para agentes de IA y límites que mantienen bajos los costes. Tú aportas lo que solo tu tradición puede aportar: sus canales, lo que entra en la biblioteca y lo que no, sus escuelas y sus palabras, y un nombre propio. Hoy no basta con cambiar un ajuste: algunos términos budistas de DharmaTube siguen escritos en el código. [`docs/BUILD-YOUR-OWN.md`](docs/BUILD-YOUR-OWN.md) (en inglés) indica cada archivo que hay que cambiar, en orden, y con qué poco se puede empezar.
+
+Tubes construidos sobre esto:
+
+- **DharmaTube** (https://dharmatube.tv): enseñanzas budistas, de todas las tradiciones y en muchos idiomas.
+
+Si estás construyendo uno, abre un issue "I am building a tube", y lo añadiremos aquí cuando esté en línea.
+
 ## Por qué hicimos DharmaTube
 
 Nunca ha habido tantas enseñanzas budistas al alcance como hoy. En YouTube hay más de un millón, de todas las tradiciones y en todos los idiomas. Pero para quien quiere aprender están dispersas: las buenas charlas quedan enterradas bajo lo que prefiere el algoritmo de recomendaciones, y por muy bien que enseñe un maestro de meditación birmano o un khenpo tibetano, quien no habla ese idioma no llega a oírlo.
@@ -18,16 +32,16 @@ A largo plazo esperamos que ni el idioma ni la escuela se interpongan entre una 
 
 ## Por qué es abierto, y qué significa aquí la igualdad
 
-Las enseñanzas pertenecen a los maestros y a las comunidades que las dan, y el trabajo de reunirlas es demasiado grande para un solo grupo. Por eso la biblioteca es abierta: su código, su lista de canales, las preguntas que deciden qué canales entran y el glosario que mantiene iguales los nombres y los términos entre idiomas.
+Hay dos razones. La primera es esta biblioteca: las enseñanzas pertenecen a los maestros y a las comunidades que las dan, y el trabajo de reunirlas es demasiado grande para un solo grupo. Por eso es abierta: su código, su lista de canales, las preguntas que deciden qué canales entran y el glosario que mantiene iguales los nombres y los términos entre idiomas. La segunda es que la forma de construirla es de todos: cualquier fe puede tomar su arquitectura y su diseño y construir una biblioteca propia.
 
 Aquí, igualdad quiere decir cuatro cosas concretas:
 
-- **Ningún canal está por encima de otro.** Un canal está en la lista o no lo está. Lo que publicamos no tiene puntos, ni niveles, ni canales destacados. Un monasterio pequeño que enseña en birmano está junto a un canal grande en inglés, en pie de igualdad.
+- **No publicamos puntuaciones ni rangos de los canales.** Un canal está en la lista o no lo está. Cada canal de la lista se sitúa en una tradición, una escuela y un tipo de contenido. Un monasterio pequeño que enseña en birmano y un canal grande en inglés pasan por el mismo criterio.
 - **Muchos idiomas, uno al lado del otro.** Los canales de la lista enseñan en más de 40 idiomas, desde casi 60 países y regiones. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) los muestra todos por orden alfabético; un idioma con dos canales aparece igual que uno con ochocientos.
 - **Cada tradición en sus propios términos.** Las escuelas se describen como ellas se describen; los reconocimientos en disputa aparecen uno al lado del otro; y donde las tradiciones difieren, la IA da cada punto de vista con su fuente y no decide por nadie.
 - **Un bien común.** La lista crece gracias a quienes conocen cada idioma y cada tradición, y lo que cualquiera añade sigue abierto para todos de la misma manera.
 
-Aun así, el sitio tiene que elegir qué charlas aparecen primero en una página. Esa elección trata de una sola charla y de quien la escucha: ¿está completa?, ¿merece escucharse de nuevo?, ¿es buena para escuchar primero? Nunca es una calificación de un canal ni de un maestro. Las visualizaciones no cuentan para nada, y ningún canal puede llenar una lista. [`docs/STANDARD.md`](docs/STANDARD.md) (en inglés) lo explica entero, incluido lo que el proceso de datos aún guarda para su propio uso.
+Aun así, el sitio tiene que elegir qué charlas aparecen primero en una página. Esa elección trata sobre todo de una sola charla y de quien la escucha: ¿está completa?, ¿merece escucharse de nuevo?, ¿es buena para escuchar primero? Las visualizaciones no cuentan para nada, y ningún canal puede llenar una lista. El sitio en línea da además un pequeño empuje a partir de un valor de trabajo por canal que no se publica. [`docs/STANDARD.md`](docs/STANDARD.md) (en inglés) explica qué es, y una biblioteca construida con la lista publicada trata a todos los canales por igual.
 
 ## Participar
 
@@ -48,6 +62,6 @@ Cualquiera puede usar, adaptar y poner en marcha DharmaTube, para cualquier fin,
 
 ## Más
 
-Qué hay en el repositorio, cómo ponerlo en marcha en tu ordenador, cómo desplegar el tuyo, costes y pruebas: en el [`README.md`](README.md) en inglés. El sitio: https://dharmatube.tv
+Qué hay en el repositorio, cómo ponerlo en marcha en tu ordenador, cómo desplegar el tuyo, costes y pruebas: en el [`README.md`](README.md) en inglés. Para construir una biblioteca para otra fe: [`docs/BUILD-YOUR-OWN.md`](docs/BUILD-YOUR-OWN.md) (en inglés). El sitio: https://dharmatube.tv
 
 Esta página es un borrador traducido del inglés; agradecemos las correcciones de quienes leen español.

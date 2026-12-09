@@ -8,6 +8,20 @@ DharmaTube (**https://dharmatube.tv**) gathers Buddhist teachings from YouTube, 
 
 ![The DharmaTube home page](docs/screenshot.png)
 
+## Build one for your own faith
+
+We publish DharmaTube's architecture and design so that anyone can build a library like it according to their own faith. DharmaTube is the first one built on it. Yours can be JesusTube, or a tube of your own.
+
+Every tradition has teachings that deserve to be kept and passed on: sermons, talks, lectures, chanting and prayer, recorded by its communities over many years. Much of it is on YouTube, scattered, and heard only by people who speak its language. Starting now, every religion and every school can leave precious material that is kept and passed on into the time to come.
+
+You get the whole working system: a channel list that feeds a pipeline, a site on Cloudflare, search by meaning, translated titles and subtitles, an AI curator that cites its sources, access for AI agents, and limits that keep the costs small. You bring what only your tradition can: its channels, what belongs in the library and what does not, its schools and words, and a name of its own. It is not a single setting today. Some of DharmaTube's Buddhist terms are still written into the code, and [`docs/BUILD-YOUR-OWN.md`](docs/BUILD-YOUR-OWN.md) lists every file to change, in order, and how small you can start.
+
+Tubes built on this so far:
+
+- **DharmaTube** (https://dharmatube.tv): Buddhist teachings, across traditions and languages.
+
+If you are building one, open an "I am building a tube" issue, and we will add it here when it is live.
+
 ## Why we made it
 
 There have never been more Buddhist teachings within reach than today. YouTube holds well over a million of them, from every tradition and in every language. But for someone who wants to learn, they are scattered: good talks sit buried under what the recommendation feed prefers, and however well a Burmese meditation master or a Tibetan khenpo teaches, people who don't speak the language never hear it.
@@ -18,16 +32,16 @@ In the long run we hope neither language nor school stands between a person and 
 
 ## Why it is open, and what equality means here
 
-The teachings belong to the teachers and communities who give them, and the work of gathering them is too large for any one group. So the library is open: its code, its channel list, the questions that decide which channels are on it, and the glossary that keeps names and terms the same across languages.
+There are two reasons. The first is this library. The teachings belong to the teachers and communities who give them, and the work of gathering them is too large for any one group. So its code, its channel list, the questions that decide which channels are on it, and the glossary that keeps names and terms the same across languages are open, for anyone to use, correct and add to. The second is that the way it is built belongs to everyone: any faith can take the architecture and the design and build a library of its own.
 
 Equality here means four plain things.
 
-- **No channel is ranked above another.** A channel is on the list or it is not. What we publish has no points, no tiers and no featured channels. A small monastery teaching in Burmese stands beside a large English channel, on the same footing.
+- **We publish no score or grade for a channel.** A channel is on the list or it is not. Each channel is filed under one tradition and school and one content type. A small monastery teaching in Burmese is held to the same standard as a large English channel.
 - **Many languages side by side.** The list has channels in more than 40 languages, from nearly 60 countries and regions. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) shows them all in alphabetical order; a language with two channels is listed the same way as one with eight hundred.
 - **Each tradition in its own terms.** Schools are described as they describe themselves, disputed recognitions are listed side by side, and where traditions differ the AI gives each view with its source and does not settle it.
 - **A commons.** The list grows through the people who know each language and tradition, and what anyone adds stays open to everyone in the same way.
 
-The site still has to choose which talks come first on a page. That choice is about a single talk and the person listening: is it complete, is it worth hearing again, is it a good one to hear first. It is never a rating of a channel or a teacher. View counts play no part, and no channel may fill a list. [`docs/STANDARD.md`](docs/STANDARD.md) says this in full, including what the pipeline still keeps for its own use.
+The site still has to choose which talks come first on a page. Mostly that choice is about a single talk and the person listening: is it complete, is it worth hearing again, is it a good one to hear first. View counts play no part, and no channel may fill a list. The live site also gives a small push from a working value per channel that is not published. [`docs/STANDARD.md`](docs/STANDARD.md) says what it is, and a library built from the published list treats every channel alike.
 
 ## Take part
 
@@ -61,7 +75,7 @@ DharmaTube is published by THiNK UNIVERSE. It is not affiliated with, endorsed b
 | [`pipeline/`](pipeline) | Python scripts that run on a laptop: check channels, pull video lists, transcripts, labels, export for the site |
 | [`pipeline/prompts/`](pipeline/prompts) | the prompts the labeling model gets |
 | [`site/`](site) | the website: one Cloudflare Worker ([`site/README.md`](site/README.md) is the full reference) |
-| [`docs/`](docs) | design notes, labels, subtitles, outside sources, crisis lines, the operations runbook |
+| [`docs/`](docs) | design notes, labels, subtitles, outside sources, crisis lines, the operations runbook, and [`BUILD-YOUR-OWN.md`](docs/BUILD-YOUR-OWN.md), how to build a library for another faith |
 
 ## What is not in this repository
 
@@ -120,6 +134,8 @@ python3 pipeline/export_d1.py                          # -> site/seed/*.sql and 
 Pulling the whole list takes several days at the free quota. [`docs/LABELS.md`](docs/LABELS.md) and [`docs/SUBTITLES.md`](docs/SUBTITLES.md) describe labeling and AI subtitles in detail.
 
 ## Deploy your own
+
+To build a library for another faith, start with [`docs/BUILD-YOUR-OWN.md`](docs/BUILD-YOUR-OWN.md): it says what to replace before any of the steps below. The steps here deploy the code as it is.
 
 You need a Cloudflare account on the Workers Paid plan. `site/wrangler.jsonc` is the live site's configuration with the resource ids replaced by placeholders. Before the first deploy:
 

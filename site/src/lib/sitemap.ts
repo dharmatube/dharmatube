@@ -18,6 +18,7 @@
 import { VIDEO_TYPES } from './ctype'
 import { feedSql } from './db'
 import { etDay, SCHOOLS } from './format'
+import { TRADITIONS } from './taxonomy'
 import { channelHref, entityHref } from './paths'
 
 export const PREFIX = 'sitemaps/'
@@ -35,7 +36,6 @@ export const ORIGIN = '{O}'
 /** What an entity or series route accepts (index.tsx): longer ids answer 404, so they are not listed. */
 const SLUG_MAX = 80
 const SERIES_ID_MAX = 64
-const TRADITIONS = ['theravada', 'mahayana', 'vajrayana', 'secular', 'pan']
 const STATIC_PAGES = ['/', '/texts', '/teachers', '/topics', '/languages', '/browse', '/live', '/about', '/privacy', '/terms']
 
 export type SitemapFile = { name: string; n: number }

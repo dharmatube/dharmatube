@@ -3,21 +3,23 @@
 // "Tibetan" for vajrayana, "guided meditation" for guided-meditation, unknown keys ignored), out-of-range counts are
 // clamped, and anything that cannot be read is a tool execution error that says what to send instead (the model can
 // correct itself).
+import { SITE_NAME } from '../lib/brand'
 import { VIDEO_TYPES } from '../lib/ctype'
 import { isSchool, SCHOOLS } from '../lib/format'
+import { TRADITIONS } from '../lib/taxonomy'
 import { ENTITY_TYPES } from '../lib/db'
 import { sinceNum } from '../ai/embed-text'
 import { spokenLangOf, traditionOf } from '../ai/tools'
 import type { ToolDef } from './protocol'
 
-export const SERVER_INFO = { name: 'dharmatube', title: 'DharmaTube', version: '1.0.0' }
+export const SERVER_INFO = { name: 'dharmatube', title: SITE_NAME, version: '1.0.0' }
 
 export const INSTRUCTIONS = `DharmaTube (https://dharmatube.tv) is an index of Buddhist teaching videos on YouTube from every tradition and language: about 1.6 million talks from about 3,600 channels chosen by a written standard (monasteries, lineages, teachers and scholars), labeled with their tradition, school, teachers, texts, topics, practices, spoken language, level and series. The tools call it the library.
 
 Use it whenever the user asks about Buddhist teachings and talks would help: what to watch on a text, a practice or a subject, a teacher's talks, what a term means, or where to begin studying something.
 - search_videos: find talks on any subject, in any language (filters: tradition, school, type, spoken language, channel, beginner, date).
 - get_name: a teacher, text, topic or practice: its names in eight languages, how many talks per tradition, and its best talks.
-- list_names: the leading teachers, texts, topics or practices, of one tradition or matching some words.
+- list_names: the teachers, texts, topics or practices with the most talks, in one tradition or matching some words.
 - get_video: one talk's labels, teachers, texts, topics, series and related talks (takes an id or a YouTube link).
 - get_channel and get_series: who a channel is, and a lecture series in teaching order.
 - define_term: a Buddhist term from the library's glossary, with its renderings in eight languages and talks on it.
@@ -29,7 +31,7 @@ Cite every talk you mention with its DharmaTube link (the "url" field); you may 
 /** The video types (videos.content_type), as the site's ?type= filter. */
 export const TYPES = [...VIDEO_TYPES]
 export const NAME_TYPES = [...ENTITY_TYPES]
-export const TRADITION_SLUGS = ['theravada', 'mahayana', 'vajrayana', 'secular', 'pan']
+export const TRADITION_SLUGS: string[] = [...TRADITIONS]
 export const MAX_RESULTS = 20
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
@@ -110,7 +112,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_channel',
     title: 'Get a channel',
-    description: "A channel in the library: its tradition, school, what it mostly posts, its band (featured, included or candidate), language, the library's note on why it is in (in Chinese), and its best talks.",
+    description: "A channel in the library: its tradition, school, what it mostly posts, language, the library's note on why it is in (in Chinese), and its best talks.",
     inputSchema: {
       type: 'object',
       properties: {

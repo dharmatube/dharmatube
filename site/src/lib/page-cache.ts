@@ -15,6 +15,7 @@
 //
 // No D1 read starts before the cache is checked: on a HIT the request ends at once, and a read it had started would be
 // cancelled with it (see meta() in db.ts).
+import { SITE_NAME } from './brand'
 import type { Context, Env, MiddlewareHandler } from 'hono'
 // copies stored together (after a deploy, a burst) would all go stale together: each key's fresh time is stretched by
 // up to FRESH_SPREAD, the same share for a key every time, as page data in KV is
@@ -146,14 +147,14 @@ export const BUSY_RETRY_AFTER_S = 10
 /** The busy and error pages' words in each UI language (walkthrough 11-28: the busy page was English only). Kept here,
  *  not in i18n/*.json: these pages must render when everything else failed. */
 const BARE: Record<string, { busy: string; wait: string; again: string; error: string; privacy: string; terms: string }> = {
-  en: { busy: 'DharmaTube is busy right now', wait: 'Please try again in a few seconds. This page reloads by itself.', again: 'Try again', error: 'Something went wrong.', privacy: 'Privacy', terms: 'Terms' },
-  zh: { busy: 'DharmaTube 现在有点忙', wait: '请过几秒再试，本页会自动刷新。', again: '再试一次', error: '出错了。', privacy: '隐私', terms: '条款' },
-  'zh-Hant': { busy: 'DharmaTube 現在有點忙', wait: '請過幾秒再試，本頁會自動重新整理。', again: '再試一次', error: '出錯了。', privacy: '隱私', terms: '條款' },
-  ja: { busy: 'DharmaTube は只今混み合っています', wait: '数秒後にもう一度お試しください。このページは自動で再読み込みされます。', again: 'もう一度試す', error: 'エラーが発生しました。', privacy: 'プライバシー', terms: '利用規約' },
-  ko: { busy: 'DharmaTube가 지금 바쁩니다', wait: '몇 초 뒤에 다시 시도해 주세요. 이 페이지는 자동으로 다시 열립니다.', again: '다시 시도', error: '문제가 생겼습니다.', privacy: '개인정보', terms: '약관' },
-  vi: { busy: 'DharmaTube đang bận', wait: 'Vui lòng thử lại sau vài giây. Trang sẽ tự tải lại.', again: 'Thử lại', error: 'Đã có lỗi xảy ra.', privacy: 'Quyền riêng tư', terms: 'Điều khoản' },
-  th: { busy: 'DharmaTube กำลังมีผู้ใช้มาก', wait: 'โปรดลองอีกครั้งในอีกไม่กี่วินาที หน้านี้จะโหลดใหม่เอง', again: 'ลองอีกครั้ง', error: 'เกิดข้อผิดพลาด', privacy: 'ความเป็นส่วนตัว', terms: 'ข้อกำหนด' },
-  es: { busy: 'DharmaTube está muy ocupado ahora', wait: 'Vuelve a intentarlo en unos segundos. Esta página se recarga sola.', again: 'Reintentar', error: 'Algo salió mal.', privacy: 'Privacidad', terms: 'Términos' },
+  en: { busy: `${SITE_NAME} is busy right now`, wait: 'Please try again in a few seconds. This page reloads by itself.', again: 'Try again', error: 'Something went wrong.', privacy: 'Privacy', terms: 'Terms' },
+  zh: { busy: `${SITE_NAME} 现在有点忙`, wait: '请过几秒再试，本页会自动刷新。', again: '再试一次', error: '出错了。', privacy: '隐私', terms: '条款' },
+  'zh-Hant': { busy: `${SITE_NAME} 現在有點忙`, wait: '請過幾秒再試，本頁會自動重新整理。', again: '再試一次', error: '出錯了。', privacy: '隱私', terms: '條款' },
+  ja: { busy: `${SITE_NAME} は只今混み合っています`, wait: '数秒後にもう一度お試しください。このページは自動で再読み込みされます。', again: 'もう一度試す', error: 'エラーが発生しました。', privacy: 'プライバシー', terms: '利用規約' },
+  ko: { busy: `${SITE_NAME}가 지금 바쁩니다`, wait: '몇 초 뒤에 다시 시도해 주세요. 이 페이지는 자동으로 다시 열립니다.', again: '다시 시도', error: '문제가 생겼습니다.', privacy: '개인정보', terms: '약관' },
+  vi: { busy: `${SITE_NAME} đang bận`, wait: 'Vui lòng thử lại sau vài giây. Trang sẽ tự tải lại.', again: 'Thử lại', error: 'Đã có lỗi xảy ra.', privacy: 'Quyền riêng tư', terms: 'Điều khoản' },
+  th: { busy: `${SITE_NAME} กำลังมีผู้ใช้มาก`, wait: 'โปรดลองอีกครั้งในอีกไม่กี่วินาที หน้านี้จะโหลดใหม่เอง', again: 'ลองอีกครั้ง', error: 'เกิดข้อผิดพลาด', privacy: 'ความเป็นส่วนตัว', terms: 'ข้อกำหนด' },
+  es: { busy: `${SITE_NAME} está muy ocupado ahora`, wait: 'Vuelve a intentarlo en unos segundos. Esta página se recarga sola.', again: 'Reintentar', error: 'Algo salió mal.', privacy: 'Privacidad', terms: 'Términos' },
 }
 const HTML_LANG: Record<string, string> = { zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }
 /** Seconds before the busy page reloads itself (a meta refresh: the page carries no script). */
@@ -191,8 +192,8 @@ export function barePage(lang: string, kind: 'busy' | 'error' | 'limit', message
       ? `<h1>${head}</h1><p>${w.wait}</p><p><a class="b" href="">${w.again}</a></p>`
       : kind === 'limit'
         ? `<h1>${head}</h1><p><a class="b" href="">${w.again}</a></p>`
-        : `<h1>${head}</h1><p><a class="b" href="/">DharmaTube</a></p>`
-  return `<!doctype html><html lang="${HTML_LANG[lang] ?? lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${kind === 'busy' ? `<meta http-equiv="refresh" content="${BUSY_RELOAD_S}">` : ''}<meta name="robots" content="noindex"><title>${head} · DharmaTube</title><style>
+        : `<h1>${head}</h1><p><a class="b" href="/">${SITE_NAME}</a></p>`
+  return `<!doctype html><html lang="${HTML_LANG[lang] ?? lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${kind === 'busy' ? `<meta http-equiv="refresh" content="${BUSY_RELOAD_S}">` : ''}<meta name="robots" content="noindex"><title>${head} · ${SITE_NAME}</title><style>
 :root{color-scheme:light dark;--bg:#faf6ee;--tx:#1d1b18;--mu:#6b645a;--ac:#c2410c;--on:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#141210;--tx:#f2ede4;--mu:#a89f92;--ac:#fb923c;--on:#141210}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
@@ -200,7 +201,7 @@ main{max-width:30rem;padding:32px 24px}.l{font-weight:700;letter-spacing:.01em;c
 h1{font-size:22px;line-height:1.3;margin:28px 0 8px}p{margin:0 0 16px;color:var(--mu)}
 .b{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:999px;background:var(--ac);color:var(--on);text-decoration:none;font-weight:600}
 footer{margin-top:32px;font-size:14px}footer a{color:var(--mu);display:inline-block;padding:10px 8px}
-</style><main><a class="l" href="/">DharmaTube</a>${body}<footer><a href="/privacy">${w.privacy}</a> · <a href="/terms">${w.terms}</a></footer></main></html>`
+</style><main><a class="l" href="/">${SITE_NAME}</a>${body}<footer><a href="/privacy">${w.privacy}</a> · <a href="/terms">${w.terms}</a></footer></main></html>`
 }
 
 /** app.onError: a busy D1 is 503 + Retry-After (crawlers back off, the edge serves its kept copy), anything else 500.

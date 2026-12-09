@@ -33,7 +33,8 @@ SPEC = {
     "teachers.jsonl": {"keys": TEACHER_KEYS, "target": 200, "required": ["tradition"]},
 }
 
-TRADITIONS = {"theravada", "mahayana", "vajrayana", "secular", "pan"}
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
+from taxonomy import TRADITIONS  # noqa: E402  (pipeline/taxonomy.py: the traditions of the library)
 SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SCHOOL_RE = SLUG_RE
 ORDINAL = r"\d{1,2}(?:st|nd|rd|th)"

@@ -16,9 +16,8 @@ import { hasTranscript, readerFirst, understands } from './reader-first'
 import { toHant } from './zh-hant'
 import { foldSpoken } from './format'
 
-export const TRADITIONS = ['theravada', 'mahayana', 'vajrayana', 'secular', 'pan'] as const
-export type Tradition = (typeof TRADITIONS)[number]
-export const isTradition = (v: unknown): v is Tradition => typeof v === 'string' && (TRADITIONS as readonly string[]).includes(v)
+import { HOME_SECTIONS, type HomeSectionSpec, isTradition, TRADITIONS } from './taxonomy'
+export { isTradition, type Tradition, TRADITIONS } from './taxonomy'
 
 export const ENTITY_TYPES = ['teacher', 'text', 'topic', 'practice'] as const
 export type EntityType = (typeof ENTITY_TYPES)[number]
@@ -68,6 +67,14 @@ export type VideoFull = VideoCard & {
   channel_band_rank: number | null
   made_for_kids: number | null // 1 made for kids (the page collects nothing), 0 not, null not looked up (migration 0007)
 }
+
+/** The fields a JSON answer leaves out of a card or a full row: the channel's layer, rank_score (it holds the channel's
+ *  band bonus), and the channel's band itself. They order lists inside the Worker; a list leaves in its order, and no
+ *  JSON answer names or carries a channel's grade. */
+const GRADE_FIELDS = new Set(['layer', 'rank_score', 'rank_trad', 'channel_band_rank'])
+export type PublicCard<T> = Omit<T, 'layer' | 'rank_score' | 'channel_band_rank'>
+/** A card (or a full row) as a JSON answer gives it: /api/videos, /api/foryou, /api/video/:id, /api/related(2)/:id. */
+export const publicCard = <T extends object>(v: T): PublicCard<T> => Object.fromEntries(Object.entries(v).filter(([k]) => !GRADE_FIELDS.has(k))) as PublicCard<T>
 
 export type Channel = {
   channel_id: string
@@ -399,23 +406,8 @@ export const latestFeaturedDiverse = (db: D1Database, limit: number, perChannel 
 
 // ------------------------------------------------------------------ curated home sections
 
-export type HomeSectionSpec = {
-  key: string // i18n home.sec.<key>
-  schools?: string[]
-  contents?: string[]
-  tradition?: string
-  href: string // "More" link
-}
-
-/** The home shelves, in page order. Each shelf is a ranked() list, at most one video per channel. */
-export const HOME_SECTIONS: HomeSectionSpec[] = [
-  { key: 'theravada', tradition: 'theravada', href: '/tradition/theravada' },
-  { key: 'mahayana', schools: ['chan', 'pure-land', 'chinese-doctrinal', 'humanistic'], href: '/tradition/mahayana' },
-  { key: 'vajrayana', tradition: 'vajrayana', href: '/tradition/vajrayana' },
-  { key: 'east_asia', schools: ['japanese-zen', 'japanese-pure-land', 'shingon-tendai', 'nichiren', 'korean', 'won', 'plum-village', 'vietnamese'], href: '/browse' },
-  { key: 'secular', tradition: 'secular', href: '/tradition/secular' },
-  { key: 'study', contents: ['academic', 'canon'], href: '/c/lecture' }, // the shelf is channel-level; More opens the per-video line
-]
+// HomeSectionSpec and HOME_SECTIONS (the home shelves, in page order) live in ./taxonomy with the schools they name.
+export { type HomeSectionSpec, HOME_SECTIONS } from './taxonomy'
 
 export const homeSectionStmt = (db: D1Database, s: HomeSectionSpec, limit: number, tie?: DayKey) =>
   rankedStmt(db, { schools: s.schools, contents: s.contents, tradition: s.tradition, limit, perChannel: 1, maxPerChannel: 1, tie })

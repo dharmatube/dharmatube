@@ -1,3 +1,4 @@
+import { SITE_NAME } from '../lib/brand'
 import type { Child } from 'hono/jsx'
 import { raw } from 'hono/html'
 import { LANGS, dictFor, htmlLang, type Lang, type T } from '../i18n'
@@ -7,7 +8,7 @@ import { Icon, NAV_TRADITIONS } from './components'
 import { claimKey } from '../lib/claims'
 import { type FloatCtx, type Gate, pageAsks } from '../ai/entry'
 
-export const ASSET_VERSION = '30'
+export const ASSET_VERSION = '31'
 /** The brand files (public/brand/*, public/favicon.svg) are cached for a week under their own names (public/_headers), so
  *  every link to them carries ?v=BRAND_VERSION: bump it whenever one of them changes. Keep in step: the two content:url()
  *  lines of public/app.css (.brand__logo) and the icon URLs in public/manifest.webmanifest. 2: the bodhi leaf (2026-12-07). */
@@ -162,10 +163,10 @@ const Brandmark = ({ brand }: { brand?: Brand }) =>
   brand?.logo ? (
     <picture>
       {brand.logoDark && <source srcset={brandAsset('/brand/logo-dark.svg')} media="(prefers-color-scheme: dark)" />}
-      <img class="brand__logo" src={brandAsset('/brand/logo.svg')} alt="DharmaTube" width="170" height="28" />
+      <img class="brand__logo" src={brandAsset('/brand/logo.svg')} alt={SITE_NAME} width="170" height="28" />
     </picture>
   ) : (
-    <span class="brand__word">DharmaTube</span>
+    <span class="brand__word">{SITE_NAME}</span>
   )
 
 export const Header = ({ t, lang, q, title, brand, here, accounts }: Pick<LayoutProps, 't' | 'lang' | 'q' | 'title' | 'brand' | 'here' | 'accounts'>) => (
@@ -175,7 +176,7 @@ export const Header = ({ t, lang, q, title, brand, here, accounts }: Pick<Layout
         <button class="icon-btn appbar__menu" type="button" data-rail-toggle aria-label={t('nav.menu')} aria-controls="rail" aria-expanded="false">
           <Icon.menu />
         </button>
-        <a class="brand" href="/" aria-label="DharmaTube">
+        <a class="brand" href="/" aria-label={SITE_NAME}>
           <Brandmark brand={brand} />
         </a>
       </div>
@@ -451,7 +452,7 @@ export const HelpDialog = ({ t }: { t: T }) => (
 
 export const Layout = (p: LayoutProps) => {
   const { t, lang, dir } = p
-  const title = p.docTitle ?? (p.title ? `${p.title} · DharmaTube` : 'DharmaTube')
+  const title = p.docTitle ?? (p.title ? `${p.title} · ${SITE_NAME}` : SITE_NAME)
   const dict = dictFor(lang)
   const clientDict = Object.fromEntries(Object.entries(dict).filter(([k]) => CLIENT_KEYS.has(k) || CLIENT_PREFIXES.some((pre) => k.startsWith(pre))))
   const active = p.nav ?? p.page
@@ -464,7 +465,7 @@ export const Layout = (p: LayoutProps) => {
   const alternates = canonical && p.origin && p.canonical === undefined ? langAlternates(p.origin, p.here ?? '/', LANG_TAGS) : []
   // Link previews (Open Graph; X, iMessage, Telegram, WhatsApp, Slack and LINE all read it). Without these a shared
   // link is a bare URL. A video page shows its thumbnail, every other page the share card.
-  const shareImage: ShareImage | undefined = p.image ?? (p.origin ? { url: `${p.origin}${brandAsset('/brand/share.png')}`, width: 1200, height: 630, alt: 'DharmaTube' } : undefined)
+  const shareImage: ShareImage | undefined = p.image ?? (p.origin ? { url: `${p.origin}${brandAsset('/brand/share.png')}`, width: 1200, height: 630, alt: SITE_NAME } : undefined)
   return (
     <html lang={htmlLang(lang)} dir={dir} class={p.railCollapsed ? 'rail-collapsed' : undefined}>
       <head>
@@ -477,9 +478,9 @@ export const Layout = (p: LayoutProps) => {
         {alternates.map((a) => (
           <link rel="alternate" hreflang={a.hreflang} href={a.href} />
         ))}
-        <meta property="og:site_name" content="DharmaTube" />
+        <meta property="og:site_name" content={SITE_NAME} />
         <meta property="og:type" content={p.ogType ?? 'website'} />
-        <meta property="og:title" content={p.title ?? p.docTitle ?? 'DharmaTube'} />
+        <meta property="og:title" content={p.title ?? p.docTitle ?? SITE_NAME} />
         <meta property="og:description" content={description} />
         {canonical && <meta property="og:url" content={canonical} />}
         {shareImage && <meta property="og:image" content={shareImage.url} />}
@@ -494,7 +495,7 @@ export const Layout = (p: LayoutProps) => {
         <meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="DharmaTube" />
+        <meta name="apple-mobile-web-app-title" content={SITE_NAME} />
         <link rel="icon" href={brandAsset('/favicon.svg')} type="image/svg+xml" />
         <link rel="apple-touch-icon" href={brandAsset('/brand/apple-touch-icon.png')} />
         <link rel="manifest" href={brandAsset('/manifest.webmanifest')} />

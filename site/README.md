@@ -10,7 +10,9 @@ site/
   src/lib/db.ts           every D1 query; every list has a LIMIT
   src/lib/kv-swr.ts       page data in KV (PAGE_DATA), served stale-while-revalidate; a failed refresh keeps the old value
   src/lib/page-cache.ts   edge HTML cache (fresh 5 min, kept a day for X-Cache: STALE) and the 503 / 500 answers
-  src/lib/format.ts       durations, dates, thumb(id) (a local placeholder for fixture ids), SCHOOLS / CONTENTS / LAYERS
+  src/lib/format.ts       durations, dates, thumb(id) (a local placeholder for fixture ids)
+  src/lib/taxonomy.ts     TRADITIONS, SCHOOLS, CONTENTS, LAYERS, HOME_SECTIONS (pipeline/taxonomy.py is the source; taxonomy.test.mjs checks the copies)
+  src/lib/brand.ts        SITE_NAME, the site's name wherever the code shows it on its own (docs/BUILD-YOUR-OWN.md)
   src/ai/                 AI layer: providers, prompts, tools, retrieval, guardrails, /ask
   src/middleware/         lang (?lang= > cookie > Accept-Language), rate limit (KV), Turnstile
   src/views/              layout, components, pages (JSX)

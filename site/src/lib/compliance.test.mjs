@@ -69,3 +69,15 @@ test('every interface string exists in all eight languages (plural .one forms on
   }
   assert.ok(readdirSync(dir).length >= 8)
 })
+
+test('no interface string grades a channel: no layer labels, no featured channels, no channel vetting, in any language', () => {
+  const dir = new URL('../i18n/', import.meta.url)
+  // the band and layer words as the strings once had them (主推 = featured, 候补 = candidate, 注目/주요/nổi bật/แนะนำ/destacados
+  // channels, 频道审核 = the vetting of channels), and any layer.* key. (Japanese 候補 is an ordinary word: "more matches".)
+  const GRADE = /featured channel|vetting of channels|on probation|主推|候补|频道审核|頻道審核|注目チャンネル|주요 채널|kênh nổi bật|ช่องแนะนำ|canales destacados|thẩm định kênh|revisión de canales|チャンネルの審査|채널 심사|การคัดกรองช่อง/i
+  for (const l of ['en', 'zh', 'zh-Hant', 'ja', 'ko', 'vi', 'th', 'es']) {
+    const d = JSON.parse(readFileSync(new URL(`${l}.json`, dir), 'utf8'))
+    assert.deepEqual(Object.keys(d).filter((k) => k.startsWith('layer.')), [], `${l}: layer labels`)
+    assert.deepEqual(Object.entries(d).filter(([, v]) => GRADE.test(v)).map(([k]) => k), [], `${l}: a string that grades a channel`)
+  }
+})

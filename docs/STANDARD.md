@@ -1,6 +1,6 @@
 # What we look at before a channel is included
 
-DharmaTube lists channels, not single videos. Before a channel goes on the list, someone looks at it with the questions below. The answer is in or not in. There are no points, no tiers and nothing "featured": every channel on the list is on it in the same way, whether it is a small monastery teaching in Burmese or a large channel in English.
+DharmaTube lists channels, not single videos. Before a channel goes on the list, someone looks at it with the questions below. The answer is in or not in. The questions have no points and no tiers, and we publish no score or grade for any channel: every channel on the list has passed the same questions, whether it is a small monastery teaching in Burmese or a large channel in English.
 
 Most of what keeps people from the Dharma is language and school, so a channel is never held back for being small, new to the internet, or in a language few people speak. Monasteries, communities, teachers and scholars need no minimum audience.
 
@@ -50,7 +50,7 @@ The mechanism that keeps the left-out teachers and groups out of the site is in 
 
 ## In or not in
 
-Every channel that passes is included. None is dropped because its school already has many channels, and none is added to fill a quota; there is no target count for any school, language or country. Once on the list, a channel is not placed above or below any other: the list has no featured channels and no reserve.
+Every channel that passes is included. None is dropped because its school already has many channels, and none is added to fill a quota; there is no target count for any school, language or country. Once on the list, each channel is filed under one school and one content type. The list has no featured channels and no reserve, and we publish no score or grade for any channel ("How talks are placed on a page", below, says what the live site still keeps for its own use).
 
 The published list (`channels/channels-v1.jsonl`) is ordered by language, then region, then name: it reads as a map of who teaches in which language. [`LANGUAGES.md`](LANGUAGES.md) shows the same list by language.
 

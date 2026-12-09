@@ -14,6 +14,7 @@
 // per isolate and flushed at most every FLUSH_MS, behind the response). Nothing about a caller is stored but the
 // per-IP counter, which expires after 48 hours. Only module state that is a plain value lives across requests
 // (lib/isolate-cache.ts explains why never a promise).
+import { SITE_NAME } from '../lib/brand'
 import { etDay } from '../lib/format'
 import { nextEtMidnight } from '../ai/guard'
 
@@ -93,7 +94,7 @@ export function resetLimitState() {
 function limited(scope: Limited['scope'], limit: number, retryAfterS: number, resetsAt: Date): Limited {
   const what = scope === 'ip_minute' ? `${limit} tool calls per minute from one IP` : scope === 'ip_day' ? `${limit} tool calls per day from one IP` : `the site-wide limit of ${limit} tool calls per day`
   const s = Math.max(1, Math.ceil(retryAfterS))
-  return { ok: false, scope, limit, retryAfterS: s, resetsAt: resetsAt.toISOString(), message: `DharmaTube rate limit: ${what}. Retry after ${s} seconds (${resetsAt.toISOString()}).` }
+  return { ok: false, scope, limit, retryAfterS: s, resetsAt: resetsAt.toISOString(), message: `${SITE_NAME} rate limit: ${what}. Retry after ${s} seconds (${resetsAt.toISOString()}).` }
 }
 
 /**

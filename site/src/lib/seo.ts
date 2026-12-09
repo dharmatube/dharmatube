@@ -1,5 +1,6 @@
 // What search engines and link previews read about a page: its canonical address, its share image, and its structured
 // data (schema.org JSON-LD). Pure functions; layout.tsx puts them in the head, index.tsx fills them per page.
+import { SITE_NAME } from './brand'
 import { jsonForScript, thumb } from './format'
 import { canonicalPath, DEFAULT_LANG, langAddress } from './params'
 
@@ -114,7 +115,7 @@ export function channelLd(origin: string, url: string, ch: { name: string; descr
       relatedLink: ch.youtube,
       isPartOf: { '@id': `${origin}/#website` },
     },
-    breadcrumbLd([{ name: 'DharmaTube', url: `${origin}/` }, { name: ch.name, url }]),
+    breadcrumbLd([{ name: SITE_NAME, url: `${origin}/` }, { name: ch.name, url }]),
   ]
 }
 
@@ -143,7 +144,7 @@ export function entityLd(
       isPartOf: { '@id': `${origin}/#website` },
     },
     breadcrumbLd([
-      { name: 'DharmaTube', url: `${origin}/` },
+      { name: SITE_NAME, url: `${origin}/` },
       { name: e.index, url: `${origin}${ENTITY_INDEX[e.type] ?? '/'}` },
       { name: e.name, url },
     ]),
@@ -157,7 +158,7 @@ export function homeLd(origin: string, description: string, email?: string): obj
       '@type': 'WebSite',
       '@id': `${origin}/#website`,
       url: `${origin}/`,
-      name: 'DharmaTube',
+      name: SITE_NAME,
       description,
       publisher: { '@id': `${origin}/#organization` },
       potentialAction: {
@@ -169,7 +170,7 @@ export function homeLd(origin: string, description: string, email?: string): obj
     {
       '@type': 'Organization',
       '@id': `${origin}/#organization`,
-      name: 'DharmaTube',
+      name: SITE_NAME,
       url: `${origin}/`,
       logo: `${origin}/brand/icon-512.png`,
       ...(email ? { email } : {}),

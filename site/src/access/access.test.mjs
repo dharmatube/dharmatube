@@ -14,6 +14,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { build } from 'esbuild'
+import { SITE_NAME } from '../lib/brand.ts'
+const nameRe = SITE_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // the site's name in a pattern (lib/brand.ts)
 
 const here = dirname(fileURLToPath(import.meta.url))
 const OPTS = { bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], jsx: 'automatic', jsxImportSource: 'hono/jsx', logLevel: 'silent', loader: { '.json': 'json' } }
@@ -180,6 +182,13 @@ const noYouTubeStats = (v) => {
   assert.ok(!JSON.stringify(v).includes('123456789'), 'no view count anywhere')
   assert.ok(!JSON.stringify(v).includes('999999999'), 'no subscriber count anywhere')
 }
+/** A key that would carry a channel's grade (its band, layer or score, or a talk's order number that includes it), and
+ *  the band words: no answer names or carries a channel's grade. */
+const GRADE_KEYS = new Set(['band', 'band_rank', 'channel_band_rank', 'bands', 'layer', 'score', 'rank_score', 'rank_trad', 'tier'])
+const noGrades = (v) => {
+  assert.deepEqual([...M.allKeys(v)].filter((k) => GRADE_KEYS.has(k)), [], `no channel grade in ${JSON.stringify(v).slice(0, 200)}`)
+  assert.doesNotMatch(JSON.stringify(v), /\b(?:featured|candidate|probation|vetting|vetted)\b|主推|候补|候補/i, 'no band word')
+}
 const videosIn = (v, acc = []) => {
   if (Array.isArray(v)) v.forEach((x) => videosIn(x, acc))
   else if (v && typeof v === 'object') {
@@ -209,7 +218,7 @@ const fenced = (v) => {
 // ---------------------------------------------------------------- protocol (a fake host)
 
 const host = (over = {}) => ({
-  serverInfo: { name: 'dharmatube', title: 'DharmaTube', version: '1.0.0' },
+  serverInfo: { name: 'dharmatube', title: SITE_NAME, version: '1.0.0' },
   instructions: 'test instructions',
   tools: M.TOOLS,
   listTtlMs: 3_600_000,
@@ -396,11 +405,13 @@ test('shaping: a whitelist (no view, like or subscriber counts), both links, AI 
   assert.equal(M.videoOut(SITE, { ...row, title_en: '心经 讲解' }).title_en, undefined, 'the English title only when it differs')
   assert.deepEqual(M.publicVideo(M.videoOut(SITE, row, { death: true })), M.videoOut(SITE, row))
   assert.deepEqual(M.subtitleLangs({ sub_langs: 'zh,en', ai_langs: 'subs:zh,tr:th,bogus' }), { subtitles: ['zh', 'en'], ai_subtitles: ['th'] })
-  const c = M.channelOut(SITE, { channel_id: CH('b'), handle: '@chanhall', name: 'Chan Hall', tradition: 'mahayana', school: 'chan', content: 'canon', band_rank: 1, subscribers: 123, video_count: 9, kind: 'official', language: 'zh', region: 'tw', site_videos: 40, why: '讲经' })
+  // the row as D1 gives it, grades included: none of them leaves
+  const c = M.channelOut(SITE, { channel_id: CH('b'), handle: '@chanhall', name: 'Chan Hall', tradition: 'mahayana', school: 'chan', content: 'canon', layer: 'core', band: '主推', band_rank: 0, score: 92, subscribers: 123, video_count: 9, kind: 'official', language: 'zh', region: 'tw', site_videos: 40, why: '讲经' })
   noYouTubeStats(c)
+  noGrades(c)
+  assert.deepEqual(Object.keys(c), ['name', 'handle', 'id', 'url', 'youtube', 'tradition', 'school', 'content', 'kind', 'language', 'region', 'videos', 'why_zh'])
   assert.equal(c.url, `${SITE}/c/@chanhall`)
   assert.equal(c.youtube, `https://www.youtube.com/channel/${CH('b')}`)
-  assert.equal(c.band, 'included')
   assert.equal(c.why_zh, '讲经')
   const n = M.nameOut(SITE, { type: 'text', slug: 'heart-sutra', name: 'Heart Sutra', names: JSON.stringify({ en: 'Heart Sutra', zh: '心经', xx: 'other' }), count: 6 })
   assert.deepEqual(n, { name: 'Heart Sutra', type: 'text', slug: 'heart-sutra', url: `${SITE}/text/heart-sutra`, videos: 6, names: { en: 'Heart Sutra', zh: '心经' } })
@@ -417,7 +428,7 @@ test('limits: per IP per minute, per IP per day, site-wide per day; vars overrid
   assert.equal(m.ok, false)
   assert.equal(m.scope, 'ip_minute')
   assert.equal(m.retryAfterS, 50)
-  assert.match(m.message, /DharmaTube rate limit: 20 tool calls per minute from one IP. Retry after 50 seconds/)
+  assert.match(m.message, new RegExp(`${nameRe} rate limit: 20 tool calls per minute from one IP. Retry after 50 seconds`))
   assert.equal((await M.takeCall(lc, {}, '198.51.100.2')).ok, true, 'another IP is not affected')
   M.resetLimitState()
   const kv2 = fakeKv({ [M.ipKey('2026-12-08', '203.0.113.3')]: JSON.stringify({ d: 500, m: 0, n: 0 }) })
@@ -596,6 +607,11 @@ test('list_names, get_channel and get_series: bounded lists, best first, nothing
   assert.equal(ch.data.why_zh, '藏传')
   fenced(ch.data)
   noYouTubeStats(ch.data)
+  noGrades(ch.data)
+  await w.settle()
+  const keys = [...w.kv.m.keys()]
+  assert.ok(keys.some((k) => k.startsWith('ag1:c2:')), 'a channel is kept under the new key')
+  assert.ok(!keys.some((k) => k.startsWith('ag1:c:')), 'never under the old one (its answers still carry the band)')
   assert.equal((await M.runChannel(w.ctx, { channel: '@nobody', limit: 6 })).status, 404)
   const sr = await M.runSeries(w.ctx, { id: 'aaaa00001111', limit: 20 })
   assert.deepEqual(sr.data.parts_shown.map((x) => [x.id, x.part]), [['AAAAAAAAAA1', 1], ['AAAAAAAAAA2', 2], ['AAAAAAAAAA3', 3]])
@@ -668,6 +684,8 @@ test('library_guide: traditions, schools, types, levels, languages, links and li
   assert.equal(g.data.links.video, `${SITE}/v/<id>`)
   assert.deepEqual(M.guideCounts({}), { videos: 'talks', channels: 'YouTube channels' })
   noYouTubeStats(g.data)
+  noGrades(g.data)
+  assert.match(g.data.ranking, /^Never by YouTube views or likes/)
 })
 
 // ---------------------------------------------------------------- routes (switch, CORS, Origin, body cap, mirror)
@@ -783,7 +801,18 @@ test('routes on: MCP over HTTP with CORS, preflight, Origin 403, body cap 413, t
   assert.equal((await req('/api/v1/videos/bad')).status, 400)
   assert.equal((await req('/api/v1/names/heart-sutra')).status, 200)
   assert.equal((await req('/api/v1/names?type=text')).status, 200)
-  assert.equal((await req('/api/v1/channels/@forestsangha')).status, 200)
+  const chr = await req('/api/v1/channels/@forestsangha', {}, '203.0.113.5')
+  assert.equal(chr.status, 200)
+  const chj = await chr.json()
+  assert.equal(chj.id, CH('a'))
+  noGrades(chj)
+  const chm = await (await req('/mcp', rpc({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_channel', arguments: { channel: '@chanhall' } } }), '203.0.113.5')).json()
+  assert.equal(chm.result.isError, false)
+  assert.equal(chm.result.structuredContent.id, CH('b'))
+  noGrades(chm.result)
+  const listed = await (await req('/mcp', rpc({ jsonrpc: '2.0', id: 8, method: 'tools/list' }), '203.0.113.5')).json()
+  noGrades(listed.result.tools)
+  noGrades(await (await req('/api/v1/guide', {}, '203.0.113.5')).json())
   assert.equal((await req('/api/v1/series/aaaa00001111')).status, 200)
   assert.equal((await req('/api/v1/terms/dukkha')).status, 200)
   assert.equal((await req(`/api/v1/terms/${encodeURIComponent('心经')}`)).status, 200)
@@ -800,6 +829,7 @@ test('routes on: MCP over HTTP with CORS, preflight, Origin 403, body cap 413, t
   assert.equal(root.mcp, `${SITE}/mcp`)
   const oa = await (await req('/api/v1/openapi.json')).json()
   assert.equal(oa.openapi, '3.1.0')
+  noGrades(oa)
   assert.deepEqual(Object.keys(oa.paths).sort(), ['/channels/{channel}', '/guide', '/names', '/names/{name}', '/path', '/search', '/series/{id}', '/terms/{term}', '/videos/{id}'])
   assert.equal(oa.servers[0].url, `${SITE}/api/v1`)
 
