@@ -1,4 +1,5 @@
-[English](README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · **日本語** · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Español](README.es.md)
+[English](README.md) · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · **日本語** · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ DharmaTube の技術的な仕組みとデザインを公開しているのは、
 
 コードが書けなくても手伝えます。
 
-- **知っている言語を見守る。** 足りないチャンネルを挙げる、リストにあるチャンネルを確かめる、用語集のその言語の言葉や名前を直す、サイトのその言語の文章を見直す。[`docs/LANGUAGES.md`](docs/LANGUAGES.md) にすべての言語があります。「Help with a language」の issue を開けば、[`CONTRIBUTORS.md`](CONTRIBUTORS.md) のその言語の下にお名前が載ります。
+- **知っている言語を見守る。** 足りないチャンネルを挙げる、リストにあるチャンネルを確かめる、用語集のその言語の言葉や名前を直す、サイトのその言語の文章を見直す。[`docs/LANGUAGES.md`](docs/LANGUAGES.md) にすべての言語があります。「Help with a language」の issue を開けば、[`CONTRIBUTORS.md`](CONTRIBUTORS.md) のその言語の下にお名前が載ります。このページを別の言語に訳すことや、このページの訳を直すことも歓迎します。その issue でも pull request でもかまいません。
 - **チャンネルを推薦する。** とくにリストにまだない言語や伝統のもの。「Suggest a channel」の issue に、リンク、運営しているのは誰か、なぜ収めるべきかを書いてください。
 - **用語集を直す。** 各言語の用語、経論の名、先生の名前（[`glossary/`](glossary)）。
 - **共有する権利のある文字起こしを分かち合う。** まだ文字起こしのない法話が多く、文字起こしがなければ翻訳もできません。これがこれからの一番の仕事で、一つの言語ずつ進めます。

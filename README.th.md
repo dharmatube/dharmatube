@@ -1,4 +1,5 @@
-[English](README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · **ไทย** · [Español](README.es.md)
+[English](README.md) · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · **ไทย** · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ tube ที่สร้างบนระบบนี้
 
 ไม่ต้องเขียนโค้ดก็ช่วยได้
 
-- **ดูแลภาษาที่คุณรู้** เสนอช่องที่ยังขาด ตรวจช่องที่อยู่ในรายชื่อ แก้คำและชื่อของภาษานั้นในอภิธานศัพท์ ทบทวนข้อความของเว็บไซต์ในภาษานั้น [`docs/LANGUAGES.md`](docs/LANGUAGES.md) มีทุกภาษา เปิด issue "Help with a language" แล้วชื่อของคุณจะอยู่ใน [`CONTRIBUTORS.md`](CONTRIBUTORS.md) ใต้ภาษานั้น
+- **ดูแลภาษาที่คุณรู้** เสนอช่องที่ยังขาด ตรวจช่องที่อยู่ในรายชื่อ แก้คำและชื่อของภาษานั้นในอภิธานศัพท์ ทบทวนข้อความของเว็บไซต์ในภาษานั้น [`docs/LANGUAGES.md`](docs/LANGUAGES.md) มีทุกภาษา เปิด issue "Help with a language" แล้วชื่อของคุณจะอยู่ใน [`CONTRIBUTORS.md`](CONTRIBUTORS.md) ใต้ภาษานั้น ยินดีรับการแปลหน้านี้เป็นภาษาอื่น หรือการแก้คำแปลของหน้านี้ด้วย จะบอกใน issue นั้นหรือส่ง pull request ก็ได้
 - **เสนอช่อง** โดยเฉพาะภาษาหรือสายที่รายชื่อยังขาด เปิด issue "Suggest a channel" พร้อมลิงก์ ใครเป็นผู้ดูแลช่อง และเหตุใดจึงควรอยู่
 - **แก้อภิธานศัพท์** ศัพท์ ชื่อคัมภีร์ และชื่อครูบาอาจารย์ในแต่ละภาษา ([`glossary/`](glossary))
 - **แบ่งปันบทถอดความที่คุณมีสิทธิ์แบ่งปัน** ธรรมบรรยายจำนวนมากยังไม่มีบทถอดความ และเมื่อไม่มีบทถอดความก็ไม่มีคำแปล นี่คืองานหลักต่อจากนี้ ทำไปทีละภาษา

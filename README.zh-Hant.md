@@ -1,4 +1,5 @@
-[English](README.md) · [简体中文](README.zh.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Español](README.es.md)
+[English](README.md) · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ DharmaTube（**https://dharmatube.tv**）把 YouTube 上各傳承、各語言的
 
 不會寫程式也能幫忙。
 
-- **照看一門你懂的語言。** 補上還缺的頻道，核對名單上的頻道，修改術語表裡這門語言的詞和名字，校對網站在這門語言裡的文字。[`docs/LANGUAGES.md`](docs/LANGUAGES.md) 列出了所有語言；開一個「Help with a language」issue，你的名字就會寫進 [`CONTRIBUTORS.md`](CONTRIBUTORS.md) 那門語言下面。
+- **照看一門你懂的語言。** 補上還缺的頻道，核對名單上的頻道，修改術語表裡這門語言的詞和名字，校對網站在這門語言裡的文字。[`docs/LANGUAGES.md`](docs/LANGUAGES.md) 列出了所有語言；開一個「Help with a language」issue，你的名字就會寫進 [`CONTRIBUTORS.md`](CONTRIBUTORS.md) 那門語言下面。把這一頁譯成別的語言，或者修改這一頁的譯文，也同樣歡迎：在那個 issue 裡說，或者直接提 pull request。
 - **推薦頻道**，尤其是名單裡還缺的語言或傳承：開一個「Suggest a channel」issue，寫上連結、誰在經營、為什麼該收。
 - **修改術語表**：各語言裡的術語、經論名和老師的名字（[`glossary/`](glossary)）。
 - **分享你有權分享的文稿。** 很多講座還沒有文稿，沒有文稿就沒有翻譯。這是接下來最主要的工作，一種語言一種語言地做。

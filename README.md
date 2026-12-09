@@ -1,4 +1,5 @@
-**English** · [简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ The site still has to choose which talks come first on a page. Mostly that choic
 
 You don't need to write code to help.
 
-- **Look after a language you know.** Suggest the channels that are missing, check the ones on the list, correct the glossary's words and names, review the site's text in your language. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) lists every language; open a "Help with a language" issue and you will be named in [`CONTRIBUTORS.md`](CONTRIBUTORS.md) under it.
+- **Look after a language you know.** Suggest the channels that are missing, check the ones on the list, correct the glossary's words and names, review the site's text in your language. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) lists every language; open a "Help with a language" issue and you will be named in [`CONTRIBUTORS.md`](CONTRIBUTORS.md) under it. A translation of this README into your language, or a correction to one, is welcome too, in that issue or as a pull request.
 - **Suggest a channel**, especially in a language or tradition the list is missing: a "Suggest a channel" issue with the link, who runs it and why it belongs.
 - **Correct the glossary**: terms, texts and teachers' names in each language ([`glossary/`](glossary)).
 - **Share transcripts you have the right to share.** Many talks have no transcript yet, and without one there is no translation. That is the main work from here, one language at a time.

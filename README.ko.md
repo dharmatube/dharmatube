@@ -1,4 +1,5 @@
-[English](README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · **한국어** · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Español](README.es.md)
+[English](README.md) · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · **한국어** · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ DharmaTube의 기술 구조와 디자인을 공개하는 것은, 누구나 자�
 
 코드를 몰라도 도울 수 있습니다.
 
-- **아는 언어를 맡아 주세요.** 빠진 채널을 알려 주고, 목록에 있는 채널을 확인하고, 용어집에서 그 언어의 낱말과 이름을 고치고, 사이트의 그 언어 문장을 다듬어 주세요. [`docs/LANGUAGES.md`](docs/LANGUAGES.md)에 모든 언어가 있습니다. 'Help with a language' issue를 열면 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)의 그 언어 아래에 이름이 실립니다.
+- **아는 언어를 맡아 주세요.** 빠진 채널을 알려 주고, 목록에 있는 채널을 확인하고, 용어집에서 그 언어의 낱말과 이름을 고치고, 사이트의 그 언어 문장을 다듬어 주세요. [`docs/LANGUAGES.md`](docs/LANGUAGES.md)에 모든 언어가 있습니다. 'Help with a language' issue를 열면 [`CONTRIBUTORS.md`](CONTRIBUTORS.md)의 그 언어 아래에 이름이 실립니다. 이 페이지를 다른 언어로 옮기거나 이 번역을 바로잡아 주시는 것도 환영합니다. 그 issue에 적어 주셔도 되고 pull request로 보내 주셔도 됩니다.
 - **채널을 추천해 주세요.** 특히 목록에 아직 없는 언어나 전통의 채널을. 'Suggest a channel' issue에 링크, 누가 운영하는지, 왜 들어가야 하는지를 적어 주세요.
 - **용어집을 고쳐 주세요.** 각 언어의 용어, 경론의 이름, 스승의 이름([`glossary/`](glossary)).
 - **공유할 권리가 있는 녹취록을 나눠 주세요.** 아직 녹취록이 없는 법문이 많고, 녹취록이 없으면 번역도 없습니다. 이것이 앞으로 가장 큰 일이며, 한 언어씩 해 나갑니다.

@@ -1,4 +1,5 @@
-[English](README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Tiếng Việt** · [ไทย](README.th.md) · [Español](README.es.md)
+[English](README.md) · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Tiếng Việt** · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ Dù vậy, trang vẫn phải chọn bài giảng nào hiện trước trên m�
 
 Không cần biết viết mã cũng giúp được.
 
-- **Chăm sóc một ngôn ngữ bạn biết.** Đề xuất những kênh còn thiếu, kiểm tra các kênh đã có, sửa từ ngữ và tên gọi của ngôn ngữ ấy trong bảng thuật ngữ, xem lại phần chữ của trang bằng ngôn ngữ ấy. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) có đủ mọi ngôn ngữ; mở một issue "Help with a language" và tên bạn sẽ được ghi trong [`CONTRIBUTORS.md`](CONTRIBUTORS.md) dưới ngôn ngữ đó.
+- **Chăm sóc một ngôn ngữ bạn biết.** Đề xuất những kênh còn thiếu, kiểm tra các kênh đã có, sửa từ ngữ và tên gọi của ngôn ngữ ấy trong bảng thuật ngữ, xem lại phần chữ của trang bằng ngôn ngữ ấy. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) có đủ mọi ngôn ngữ; mở một issue "Help with a language" và tên bạn sẽ được ghi trong [`CONTRIBUTORS.md`](CONTRIBUTORS.md) dưới ngôn ngữ đó. Một bản dịch trang này sang ngôn ngữ khác, hay một chỗ sửa cho bản dịch này, cũng đều được hoan nghênh, trong issue đó hoặc qua pull request.
 - **Đề xuất một kênh**, nhất là ở ngôn ngữ hay truyền thống danh sách còn thiếu: một issue "Suggest a channel" với đường dẫn, ai điều hành kênh, và vì sao nên có.
 - **Sửa bảng thuật ngữ**: thuật ngữ, tên kinh luận và tên các vị thầy trong từng ngôn ngữ ([`glossary/`](glossary)).
 - **Chia sẻ bản chép lời mà bạn có quyền chia sẻ.** Nhiều bài giảng chưa có bản chép lời, và không có bản chép lời thì không có bản dịch. Đó là việc chính từ đây, làm lần lượt từng ngôn ngữ.

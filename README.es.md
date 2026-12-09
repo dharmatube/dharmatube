@@ -1,4 +1,5 @@
-[English](README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · **Español**
+[English](README.md) · **Español** · [Português](README.pt.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)&lrm; · [हिन्दी](README.hi.md)<br>
+[简体中文](README.zh.md) · [繁體中文](README.zh-Hant.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Bahasa Indonesia](README.id.md)
 
 # DharmaTube
 
@@ -47,7 +48,7 @@ Aun así, el sitio tiene que elegir qué charlas aparecen primero en una página
 
 No hace falta saber programar para ayudar.
 
-- **Cuida un idioma que conozcas.** Propón los canales que faltan, revisa los que están en la lista, corrige las palabras y los nombres del glosario en ese idioma, revisa los textos del sitio en ese idioma. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) tiene todos los idiomas; abre un issue "Help with a language" y tu nombre aparecerá en [`CONTRIBUTORS.md`](CONTRIBUTORS.md) bajo ese idioma.
+- **Cuida un idioma que conozcas.** Propón los canales que faltan, revisa los que están en la lista, corrige las palabras y los nombres del glosario en ese idioma, revisa los textos del sitio en ese idioma. [`docs/LANGUAGES.md`](docs/LANGUAGES.md) tiene todos los idiomas; abre un issue "Help with a language" y tu nombre aparecerá en [`CONTRIBUTORS.md`](CONTRIBUTORS.md) bajo ese idioma. También son bienvenidas una traducción de esta página a otro idioma o una corrección de esta, en ese issue o con un pull request.
 - **Propón un canal**, sobre todo en un idioma o una tradición que falten en la lista: un issue "Suggest a channel" con el enlace, quién lo lleva y por qué debería estar.
 - **Corrige el glosario**: términos, títulos de textos y nombres de maestros en cada idioma ([`glossary/`](glossary)).
 - **Comparte transcripciones que tengas derecho a compartir.** Muchas charlas aún no tienen transcripción, y sin transcripción no hay traducción. Ese es el trabajo principal a partir de ahora, idioma por idioma.

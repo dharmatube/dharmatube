@@ -25,6 +25,7 @@ body:
         - label: Correct the glossary (terms, texts, teachers' names) in this language
         - label: Share transcripts or subtitles I have the right to share
         - label: Review the site's interface text in this language
+        - label: Translate the README into this language, or correct its translation
   - type: textarea
     id: about
     attributes:

@@ -14,7 +14,8 @@ If you know a language, you can:
 - **check the channels in it** that are on the list: is each the community's or teacher's own, is it mainly Dharma, is its `why` line right (`grep '"language": "my"' channels/channels-v1.jsonl` shows one language's channels);
 - **correct the glossary** in it: terms, the names of texts and teachers, other spellings ("Correct the glossary");
 - **share transcripts** in it that you have the right to share ("Share transcripts");
-- **review the site's text** in it, if it is one of the interface's eight languages (`site/src/i18n/<lang>.json`; six of them were first drafted by AI and need people who speak them).
+- **review the site's text** in it, if it is one of the interface's eight languages (`site/src/i18n/<lang>.json`; six of them were first drafted by AI and need people who speak them);
+- **translate the README** into it, or correct its translation: each translation is `README.<lang>.md`, a shorter version of `README.md`, most of them first drafted by AI (the maintainers add a new one to the list of languages at the top of every README).
 
 To look after a language, open a "Help with a language" issue. With your agreement your name goes in [`CONTRIBUTORS.md`](CONTRIBUTORS.md) under that language, and `docs/LANGUAGES.md` shows it next to the language.
 
