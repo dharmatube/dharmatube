@@ -337,9 +337,14 @@ export function scriptOverrides(labelLang: string | null | undefined, title: str
 /** export_d1.spoken_lang: label, else what YouTube declares, else the channel's language; a script can overrule a Latin one. */
 export function spokenLang(lab: Record<string, unknown>, v: { default_audio_language?: string | null; default_language?: string | null; title?: string | null; description?: string | null }, chLanguage: string | null): string | null {
   const ol = typeof lab.orig_lang === 'string' ? baseLang(lab.orig_lang) : null
-  const lang = ol || baseLang(v.default_audio_language) || baseLang(v.default_language) || baseLang(chLanguage)
+  const declared = baseLang(v.default_audio_language) || baseLang(v.default_language)
+  const ch = baseLang(chLanguage)
+  // No label yet (a stream still running): "en" is the uploader's untouched default more often than the truth. On a
+  // channel listed in another language, a title with letters outside ASCII takes the channel's language.
+  const lang = ol || (declared === 'en' && ch && ch !== 'en' && NON_ASCII_LETTER.test(v.title ?? '') ? ch : declared) || ch
   return scriptOverrides(lang, v.title ?? null, v.description ?? null) || lang
 }
+const NON_ASCII_LETTER = /(?![\x00-\x7F])\p{L}/u
 
 // ---------------------------------------------------------------- live status (export_d1.live_status)
 

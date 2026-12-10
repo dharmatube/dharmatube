@@ -147,3 +147,11 @@ test('the real D1 schema (contentless FTS) takes the same writes, and a removal 
     before.m.map((r) => [r.key, r.key.endsWith('stats') ? JSON.parse(r.value) : r.value]))
   assert.equal(q(sq, 'SELECT count(*) AS n FROM series')[0].n, 0)
 })
+
+test('spokenLang: an unlabelled stream takes the listed channel language over the uploader default "en"', () => {
+  assert.equal(R.spokenLang({}, { title: '【直播】護國息災百七繫念法會', default_audio_language: 'en' }, 'zh-Hant'), 'zh')
+  assert.equal(R.spokenLang({}, { title: 'KHÓA LỄ NIỆM PHẬT', default_audio_language: 'en' }, 'vi'), 'vi')
+  assert.equal(R.spokenLang({}, { title: 'Sunday Dharma talk', default_audio_language: 'en' }, 'zh'), 'en')
+  assert.equal(R.spokenLang({ orig_lang: 'en' }, { title: 'Café talk' }, 'zh'), 'en')
+  assert.equal(R.spokenLang({}, { title: '봉은사 사시불공', default_audio_language: 'en' }, null), 'ko')
+})

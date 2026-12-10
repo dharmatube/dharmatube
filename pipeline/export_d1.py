@@ -241,7 +241,13 @@ def spoken_lang(lab: dict, v: dict, ch: dict) -> str | None:
     label, audit 2026-11-26 F2); pipeline/fixup_sync.py orig-lang applies the same rule to an already seeded D1."""
     ol = lab.get("orig_lang")
     ol = base_lang(ol) if isinstance(ol, str) else None
-    lang = ol or base_lang(v.get("default_audio_language")) or base_lang(v.get("default_language")) or base_lang(ch.get("language"))
+    declared = base_lang(v.get("default_audio_language")) or base_lang(v.get("default_language"))
+    chl = base_lang(ch.get("language"))
+    # No label yet (a stream still running): "en" is the uploader's untouched default more often than the truth. On a
+    # channel listed in another language, a title with letters outside ASCII takes the channel's language.
+    if not ol and declared == "en" and chl and chl != "en" and any(ord(c) > 127 and c.isalpha() for c in (v.get("title") or "")):
+        declared = chl
+    lang = ol or declared or chl
     return script_lang.overrides(lang, v.get("title"), v.get("description")) or lang
 
 
